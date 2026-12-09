@@ -9,18 +9,33 @@ namespace cb
 //==============================================================================
 LookAndFeel::LookAndFeel()
 {
+    refreshColours();
+}
+
+void LookAndFeel::refreshColours()
+{
     setColour (TextEditor::textColourId, colour::text);
     setColour (TextEditor::highlightColourId, colour::melodyNote.withAlpha (0.25f));
     setColour (TextEditor::highlightedTextColourId, colour::text);
     setColour (CaretComponent::caretColourId, colour::text);
     setColour (TooltipWindow::textColourId, Colours::white);
-    setColour (ScrollBar::thumbColourId, Colour (0xffc9cdd3));
-    setColour (AlertWindow::backgroundColourId, Colours::white);
+    setColour (ScrollBar::thumbColourId, colour::scrollThumb);
+    setColour (AlertWindow::backgroundColourId, colour::card);
     setColour (AlertWindow::textColourId, colour::text);
     setColour (AlertWindow::outlineColourId, colour::cardBorder);
     setColour (TextButton::buttonColourId, colour::field);
     setColour (TextButton::textColourOffId, colour::text);
-    setColour (ResizableWindow::backgroundColourId, Colours::white);
+    setColour (ResizableWindow::backgroundColourId, colour::card);
+    setColour (PopupMenu::backgroundColourId, colour::card);
+    setColour (PopupMenu::textColourId, colour::text);
+    setColour (PopupMenu::highlightedBackgroundColourId, colour::track);
+    setColour (PopupMenu::highlightedTextColourId, colour::text);
+    setColour (ListBox::backgroundColourId, colour::card);
+    setColour (ListBox::textColourId, colour::text);
+    setColour (Label::textColourId, colour::text);
+    setColour (ComboBox::backgroundColourId, colour::field);
+    setColour (ComboBox::textColourId, colour::text);
+    setColour (TextEditor::backgroundColourId, colour::field);
 }
 
 Typeface::Ptr LookAndFeel::getTypefaceForFont (const Font& f)
@@ -46,7 +61,7 @@ Rectangle<int> LookAndFeel::getTooltipBounds (const String& text, Point<int> scr
 void LookAndFeel::drawTooltip (Graphics& g, const String& text, int width, int height)
 {
     const auto r = Rectangle<float> ((float) width, (float) height);
-    g.setColour (colour::text);
+    g.setColour (theme::pick (colour::ink, Colour (0xff3a3d42)));
     g.fillRoundedRectangle (r, 7.0f);
     AttributedString s;
     s.append (text, font (12.0f, Weight::semiBold), Colours::white);
@@ -63,7 +78,7 @@ void LookAndFeel::drawScrollbar (Graphics& g, ScrollBar&, int x, int y, int widt
         return;
     auto r = vertical ? Rectangle<float> ((float) x + 3.0f, (float) thumbStart, (float) width - 6.0f, (float) thumbSize)
                       : Rectangle<float> ((float) thumbStart, (float) y + 3.0f, (float) thumbSize, (float) height - 6.0f);
-    g.setColour (Colour (0xffc9cdd3).withAlpha (over ? 0.95f : 0.7f));
+    g.setColour (colour::scrollThumb.withAlpha (over ? 0.95f : 0.7f));
     g.fillRoundedRectangle (r, jmin (r.getWidth(), r.getHeight()) * 0.5f);
 }
 
@@ -159,7 +174,7 @@ void Button::paint (Graphics& g)
         Graphics::ScopedSaveState save (g);
         if (iconRotation != 0.0f)
             g.addTransform (AffineTransform::rotation (iconRotation, ir.getCentreX(), ir.getCentreY()));
-        drawIcon (g, icon, ir, (style == Style::ink || style == Style::record ? Colours::white : iconColour).withMultipliedAlpha (alpha));
+        drawIcon (g, icon, ir, (style == Style::ink || style == Style::record ? Colours::white : theme::live (iconColour)).withMultipliedAlpha (alpha));
         x += iconSize;
     }
     x += gap;
@@ -304,7 +319,7 @@ void Segmented::paint (Graphics& g)
         }
         else if (i == hoverIndex && isMouseOver())
         {
-            g.setColour (Colours::white.withAlpha (0.6f));
+            g.setColour (colour::card.withAlpha (0.6f));
             g.fillRoundedRectangle (r, jmax (4.0f, trackRadius - 2.0f));
         }
 
@@ -366,14 +381,14 @@ void Knob::paint (Graphics& g)
     }
 
     const auto cap = dial.reduced (ring);
-    g.setColour (Colour (16, 24, 40).withAlpha (0.12f));
+    g.setColour (colour::shadow.withAlpha (0.12f));
     g.fillEllipse (cap.translated (0.0f, 1.0f).expanded (0.8f));
-    g.setColour (Colours::white);
+    g.setColour (theme::pick (Colours::white, Colour (0xff3a3d42)));
     g.fillEllipse (cap);
 
     Path pointer;
     pointer.addRoundedRectangle (-1.0f, -cap.getHeight() * 0.5f + 3.0f, 2.0f, 12.0f, 1.0f);
-    g.setColour (Colour (0xff2a2d33));
+    g.setColour (theme::pick (Colour (0xff2a2d33), Colour (0xffe6e8eb)));
     g.fillPath (pointer, AffineTransform::rotation (av).translated (cap.getCentreX(), cap.getCentreY()));
 
     g.setColour (colour::text);
@@ -434,7 +449,7 @@ void Field::paint (Graphics& g)
     const auto& st = cb::style (animal);
     if (style == Style::outlined)
     {
-        g.setColour (Colours::white);
+        g.setColour (colour::card);
         g.fillRoundedRectangle (r, 8.0f);
         g.setColour (open ? st.ink : hover ? colour::keyHoverBorder : colour::keyBorder);
         g.drawRoundedRectangle (r.reduced (0.5f), 7.5f, 1.0f);
@@ -598,7 +613,7 @@ void RootPiano::paint (Graphics& g)
 {
     const auto& st = cb::style (animal);
     const bool bee = animal == Animal::bee;
-    const Colour selFill = bee ? Colour (0xfffce3a0) : Colour (0xffdcebfb);
+    const Colour selFill = bee ? colour::selectedBee : colour::selectedSoft;
     const Colour selEdge = st.accent;
 
     for (int i = 0; i < 7; ++i)
@@ -611,7 +626,7 @@ void RootPiano::paint (Graphics& g)
         if (off) g.setOpacity (0.35f);
         Path p;
         p.addRoundedRectangle (k.getX(), k.getY(), k.getWidth(), k.getHeight(), 8.0f, 8.0f, false, false, true, true);
-        g.setColour (sel ? selFill : r == hoverKey && ! off ? colour::keyHover : Colours::white);
+        g.setColour (sel ? selFill : r == hoverKey && ! off ? colour::keyHover : colour::card);
         g.fillPath (p);
         g.setColour (sel && large ? selEdge : colour::keyBorder);
         g.strokePath (p, PathStrokeType (1.0f));
@@ -642,7 +657,7 @@ void RootPiano::paint (Graphics& g)
             g.setColour (st.accent);
             g.fillRect (k.withTop (k.getBottom() - 3.0f).reduced (2.0f, 0.0f));
         }
-        g.setColour (sel ? colour::text : inKey || ! large ? Colours::white : colour::blackKeyOff);
+        g.setColour (sel ? Colour (0xff16181b) : inKey || ! large ? Colours::white : colour::blackKeyOff);   // auf Akzent immer dunkle Tinte
         g.setFont (font (9.0f, Weight::bold));
         g.drawText (pitchClassName (r), k.withTrimmedBottom (4.0f).removeFromBottom (12.0f), Justification::centred, false);
     }

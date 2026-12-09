@@ -7,14 +7,81 @@ using namespace juce;
 namespace cb
 {
 //==============================================================================
+namespace
+{
+    bool darkMode = false;
+}
+
+bool theme::isDark() noexcept   { return darkMode; }
+
+void theme::apply (bool dark)
+{
+    darkMode = dark;
+    namespace c = colour;
+    const auto set = [dark] (Colour& target, uint32 light, uint32 night) { target = Colour (dark ? night : light); };
+    // Text: dunkel wie die Faderhaus-App (Tinte/Kappe), Kontraste geprüft im HostTest (WCAG AA)
+    set (c::text,         0xff16181b, 0xffe6e8eb);
+    set (c::keyText,      0xff2a2e35, 0xffd3d5d9);
+    set (c::muted,        0xff5b6068, 0xffabaeb4);
+    set (c::muted2,       0xff6b7280, 0xffa3a7ae);
+    set (c::card,         0xffffffff, 0xff27292c);
+    set (c::cardBorder,   0xffeceef1, 0xff35383c);
+    set (c::track,        0xfff1f2f4, 0xff313337);
+    set (c::field,        0xfff4f5f7, 0xff303236);
+    set (c::keyBorder,    0xffe3e6ea, 0xff43464b);
+    set (c::keyHover,     0xfff7f8fa, 0xff33363a);
+    set (c::keyHoverBorder, 0xffd5d9de, 0xff55585e);
+    set (c::toggleOff,    0xffd5d9de, 0xff4a4d53);
+    set (c::volOff,       0xffe3e6ea, 0xff43464b);
+    set (c::focusRing,    0xff9aa3ae, 0xff9aa3ae);
+    set (c::record,       0xffe5445f, 0xfff0566e);
+    set (c::live,         0xff0fbf95, 0xff2fd3a9);
+    set (c::newText,      0xff0b7a5e, 0xff4cc98a);
+    set (c::newBg,        0xffe2f6ef, 0xff1d3a30);
+    set (c::melodyNote,   0xff4c9bea, 0xff5aa7f0);
+    set (c::melodyActive, 0xff86bdf4, 0xff9ccbf7);
+    set (c::chordNote,    0xfff6c54e, 0xfff6c54e);
+    set (c::chordActive,  0xffffd978, 0xffffd978);
+    set (c::blackKey,     0xff2a2e35, 0xff141518);
+    set (c::playhead,     0xffe5445f, 0xfff0566e);
+    set (c::ledOff,       0xffa3a7ad, 0xff6d7076);
+    set (c::padBg,        0xff1f2328, 0xff18191c);
+    set (c::padLedOff,    0xff454b54, 0xff454b54);
+    set (c::stripText,    0xff6e6140, 0xffd9c58f);
+    set (c::blackKeyOff,  0xffa3a9b2, 0xff8e949c);
+    set (c::page,         0xfff3f6fa, 0xff1c1d1f);
+    set (c::scrollThumb,  0xffc9cdd3, 0xff55585e);
+    set (c::selectedSoft, 0xffdcebfb, 0xff24405e);
+    set (c::selectedBee,  0xfffce3a0, 0xff5a4a1e);
+    set (c::ink,          0xff16181b, 0xff141518);
+    c::shadow = Colour (dark ? 0xff000000 : 0xff101828);
+}
+
+Colour theme::live (Colour c)
+{
+    struct Token { uint32 light, dark; const Colour* now; };
+    static const Token tokens[] = { { 0xff16181b, 0xffe6e8eb, &colour::text },  { 0xff2a2e35, 0xffd3d5d9, &colour::keyText },
+                                    { 0xff5b6068, 0xffabaeb4, &colour::muted }, { 0xff6b7280, 0xffa3a7ae, &colour::muted2 } };
+    for (const auto& t : tokens)
+        if (c.getARGB() == t.light || c.getARGB() == t.dark)
+            return *t.now;
+    return c;
+}
+
 const AnimalStyle& style (Animal a)
 {
-    static const AnimalStyle styles[numAnimals] = {
+    // accent, ink (aktiver Reiter, weißer Text), soft (zarte Tierfläche), pageBg (Seitenhintergrund)
+    static const AnimalStyle light[numAnimals] = {
         { Colour (0xff1e88e5), Colour (0xff1565c0), Colour (0xffe3f0fc), Colour (0xfff3f6fa), "Hummingbird" },
         { Colour (0xffe0a526), Colour (0xff8a6210), Colour (0xfffbf3e1), Colour (0xfff8f6f1), "Bee" },
         { Colour (0xff3dbe6b), Colour (0xff1f7a41), Colour (0xffe6f4eb), Colour (0xfff3f7f4), "Frog" },
     };
-    return styles[jlimit (0, numAnimals - 1, (int) a)];
+    static const AnimalStyle dark[numAnimals] = {
+        { Colour (0xff4fa3f0), Colour (0xff1565c0), Colour (0xff1f3347), Colour (0xff1b1d21), "Hummingbird" },
+        { Colour (0xffe8b23a), Colour (0xff8a6210), Colour (0xff3a3122), Colour (0xff1e1d1b), "Bee" },
+        { Colour (0xff4cc98a), Colour (0xff1f7a41), Colour (0xff1f3a2a), Colour (0xff1b1e1c), "Frog" },
+    };
+    return (darkMode ? dark : light)[jlimit (0, numAnimals - 1, (int) a)];
 }
 
 const QualityStyle& qualityStyle (int quality)
@@ -89,14 +156,14 @@ void drawSoftShadow (Graphics& g, Rectangle<float> r, float radius, float offset
     for (int i = steps; i >= 1; --i)
     {
         const float k = (float) i / (float) steps;
-        g.setColour (Colour (16, 24, 40).withAlpha (alpha * (1.0f - k) * (1.0f - k) * 2.0f / (float) steps));
+        g.setColour (colour::shadow.withAlpha (alpha * (1.0f - k) * (1.0f - k) * 2.0f / (float) steps));
         g.fillRoundedRectangle (r.translated (0.0f, offsetY).expanded ((float) i * 0.5f), radius + (float) i * 0.5f);
     }
 }
 
 void drawCard (Graphics& g, Rectangle<float> r, float radius)
 {
-    g.setColour (Colour (16, 24, 40).withAlpha (0.04f));
+    g.setColour (colour::shadow.withAlpha (0.04f));
     g.fillRoundedRectangle (r.translated (0.0f, 1.0f), radius);
     g.setColour (colour::card);
     g.fillRoundedRectangle (r, radius);
@@ -134,7 +201,7 @@ void drawToggle (Graphics& g, Rectangle<float> r, bool on, Colour ink, float kno
     const float t = knobPos >= 0.0f ? knobPos : (on ? 1.0f : 0.0f);
     const float x = r.getX() + inset + t * (r.getWidth() - knob - 2.0f * inset);
     const auto k = Rectangle<float> (x, r.getY() + inset, knob, knob);
-    g.setColour (Colour (16, 24, 40).withAlpha (0.2f));
+    g.setColour (colour::shadow.withAlpha (0.2f));
     g.fillEllipse (k.translated (0.0f, 1.0f).expanded (0.5f));
     g.setColour (Colours::white);
     g.fillEllipse (k);
@@ -148,7 +215,7 @@ Colour badgeText (Colour accent)
         const auto f = [] (float v) { return v <= 0.03928f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); };
         return 0.2126f * f (c.getFloatRed()) + 0.7152f * f (c.getFloatGreen()) + 0.0722f * f (c.getFloatBlue());
     };
-    return 1.05f / (lum (accent) + 0.05f) >= 3.0f ? Colours::white : colour::text;
+    return 1.05f / (lum (accent) + 0.05f) >= 3.0f ? Colours::white : colour::ink;
 }
 
 void drawBadge (Graphics& g, Rectangle<float> r, int number, Colour accent)

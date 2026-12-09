@@ -135,7 +135,7 @@ namespace
         Path beak;
         beak.startNewSubPath (22.0f, 36.5f);
         beak.lineTo (40.0f, 34.0f);
-        g.setColour (colour::text);
+        g.setColour (colour::ink);
         g.strokePath (beak, PathStrokeType (5.0f * s, PathStrokeType::curved, PathStrokeType::rounded), t);   // Strichstärke gilt nach der Transformation
         g.setColour (Colour (0xff8e4fe0));
         g.fillPath (wing, t);
@@ -306,8 +306,9 @@ void SwarmScene::paint (Graphics& g)
 
     // Hintergrund
     {
-        ColourGradient bg (Colour (0xfffffaee), 0.0f, 0.0f, Colour (0xfff3f6ec), 0.0f, h, false);
-        bg.addColour (0.6, Colour (0xfffaf7ec));
+        ColourGradient bg (theme::pick (Colour (0xfffffaee), Colour (0xff27231b)), 0.0f, 0.0f,
+                           theme::pick (Colour (0xfff3f6ec), Colour (0xff1d1f1a)), 0.0f, h, false);
+        bg.addColour (0.6, theme::pick (Colour (0xfffaf7ec), Colour (0xff222019)));
         g.setGradientFill (bg);
         g.fillRect (area);
     }
@@ -321,7 +322,7 @@ void SwarmScene::paint (Graphics& g)
         const float y = std::round (laneY (n));
         if (y < 0.0f || y > h)
             continue;
-        g.setColour (laneColour.withAlpha (n % 12 == 0 ? 0.35f : 0.15f));
+        g.setColour (theme::pick (laneColour, Colour (214, 196, 140)).withAlpha (n % 12 == 0 ? 0.35f : 0.15f));
         for (float x = kb; x < w; x += 6.0f)
             g.fillRect (x, y, jmin (3.0f, w - x), 1.0f);
     }
@@ -429,7 +430,7 @@ void SwarmScene::paint (Graphics& g)
         const float tw = GlyphArrangement::getStringWidth (f, text);
         const Rectangle<float> chip (LiveKeyboard::width + 8.0f, h - 10.0f - 26.0f, 10.0f + 18.0f + 8.0f + tw + 10.0f, 26.0f);
         drawSoftShadow (g, chip, 13.0f, 1.0f, 3.0f, 0.15f);
-        g.setColour (Colours::white.withAlpha (0.85f));
+        g.setColour (colour::card.withAlpha (0.85f));
         g.fillRoundedRectangle (chip, 13.0f);
         drawChipBird (g, { chip.getX() + 10.0f, chip.getCentreY() - 6.5f, 18.0f, 13.0f });
         g.setColour (colour::text);

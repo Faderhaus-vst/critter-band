@@ -95,6 +95,8 @@ private:
     int hoveredWindowButton = -1;
     bool windowButtonDown = false;
     void updateInstrumentButton();
+    /** Hell/Dunkel übernehmen (ds::Theme): Farben setzen, alles neu zeichnen. */
+    void applyTheme();
     void showInstrumentPopover();
     void showSettingsPopover();
     void showMicPopover();

@@ -469,7 +469,7 @@ void DrumLanes::paint (Graphics& g)
         clip.addRoundedRectangle (b, 12.0f);
         g.reduceClipRegion (clip);
     }
-    g.setColour (Colour (0xfff7faf8));
+    g.setColour (theme::pick (Colour (0xfff7faf8), Colour (0xff1f2422)));
     g.fillRect (b);
 
     const Colour colours[3] = { colour::kick, colour::snare, colour::hihat };
@@ -485,7 +485,7 @@ void DrumLanes::paint (Graphics& g)
         const auto r = laneArea (lane);
         if (lane == 1)
         {
-            g.setColour (Colour (0xffebf2ee));
+            g.setColour (theme::pick (Colour (0xffebf2ee), Colour (0xff252b28)));
             g.fillRect (r);
         }
         g.setColour (colour::text);
@@ -497,7 +497,7 @@ void DrumLanes::paint (Graphics& g)
         g.drawText (String (noteFor (lane)) + String::fromUTF8 (" \xc2\xb7 ") + noteName (noteFor (lane)),
                     Rectangle<float> (14.0f, r.getCentreY() + 2.0f, labelWidth - 14.0f, 16.0f), Justification::centredLeft, false);
     }
-    g.setColour (Colour (0xffdde5e0));
+    g.setColour (theme::pick (Colour (0xffdde5e0), Colour (0xff34403a)));
     g.fillRect (0.0f, lanesBottom, b.getWidth(), 1.0f);
 
     // Raster: Takt, Schlag, Sechzehntel
@@ -507,7 +507,8 @@ void DrumLanes::paint (Graphics& g)
         const bool isBar = std::abs (std::fmod (t + 1.0e-6, bar)) < 1.0e-4;
         const bool isBeat = std::abs (std::fmod (t + 1.0e-6, beatLen)) < 1.0e-4;
         // wie in der Piano-Roll: Takte klar, Schläge mittel, Sechzehntel leicht (in Frosch-Grün)
-        g.setColour (isBar ? Colour (0xff86a294) : isBeat ? Colour (0xffc2d1c8) : Colour (0xffe3eae6));
+        g.setColour (theme::isDark() ? (isBar ? Colour (0xff6f8c7d) : isBeat ? Colour (0xff435249) : Colour (0xff2e3732))
+                                     : (isBar ? Colour (0xff86a294) : isBeat ? Colour (0xffc2d1c8) : Colour (0xffe3eae6)));
         g.fillRect (x - (isBar ? 0.25f : 0.0f), 0.0f, isBar ? 1.5f : 1.0f, b.getHeight());
     }
 
@@ -537,7 +538,7 @@ void DrumLanes::paint (Graphics& g)
                 g.setColour (colours[lane].withAlpha (0.15f));
                 g.fillEllipse (circle.expanded ((float) k * 3.0f));
             }
-            g.setColour (Colours::white);
+            g.setColour (colour::card);
             g.fillEllipse (circle.expanded (3.0f));
             frogLane = lane;
             frogX = cx;
@@ -800,7 +801,7 @@ void ChordEditor::paint (Graphics& g)
 
     // Vorschau
     const auto box = Rectangle<float> (0.0f, typeCell (11).getBottom() + 12.0f, b.getWidth(), 52.0f);
-    g.setColour (colour::text);
+    g.setColour (colour::ink);
     g.fillRoundedRectangle (box, 10.0f);
     const int shownRoot = sameRoot >= 0 ? sameRoot : firstRoot;
     const int shownType = sameType >= 0 ? sameType : firstType;
@@ -819,7 +820,7 @@ void ChordEditor::paint (Graphics& g)
             const auto pill = Rectangle<float> (x, box.getCentreY() - 9.0f, w, 18.0f);
             g.setColour (k == 3 ? colour::bumblebee : q.c);
             g.fillRoundedRectangle (pill, 9.0f);
-            g.setColour (colour::text);
+            g.setColour (colour::ink);   // dunkle Schrift auf der farbigen Pille, in beiden Modi
             g.setFont (font (11.5f, Weight::bold));
             g.drawText (n, pill, Justification::centred, false);
             x += w + 5.0f;
@@ -1430,7 +1431,7 @@ void RecordView::paint (Graphics& g)
     for (auto d : dividers)
         g.fillRect (d.toFloat());
     // Rahmen um das Editorfeld
-    g.setColour (Colour (0xfff0f1f3));
+    g.setColour (colour::cardBorder);
     g.drawRoundedRectangle (editorCard.reduced (12).toFloat().expanded (0.5f), 12.0f, 1.0f);
 }
 }

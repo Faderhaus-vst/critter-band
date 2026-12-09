@@ -28,7 +28,7 @@ struct LiveKeyboard
         const float keyW = width - 4.0f;
 
         // Grund (zwischen den Tasten sichtbar)
-        g.setColour (Colour (0xffe3e6ea));
+        g.setColour (colour::keyBorder);
         g.fillRect (0.0f, 0.0f, keyW, height);
 
         for (int n = (int) std::floor (low) - 2; n <= (int) std::ceil (high) + 2; ++n)
@@ -60,13 +60,14 @@ struct LiveKeyboard
                 g.setColour (litColour);
             }
             else
-                g.setColour (inScale ? Colours::white : Colour (0xffc9ced6));   // Skala hell, sonst dunkler
+                // Skala hell, sonst dunkler (dunkler Modus: Skala heller Grauton, sonst fast schwarz)
+                g.setColour (inScale ? theme::pick (Colours::white, Colour (0xff4a4d53)) : theme::pick (Colour (0xffc9ced6), Colour (0xff1e1f22)));
             g.fillPath (p);
 
             const bool label = n % 12 == 0 || on;
             if (label && key.getHeight() >= 7.0f)
             {
-                g.setColour (on ? colour::text : n % 12 == 0 ? colour::muted : colour::muted2);
+                g.setColour (on ? Colour (0xff16181b) : theme::isDark() ? colour::text : n % 12 == 0 ? colour::muted : colour::muted2);
                 g.setFont (font (jlimit (8.0f, 10.5f, key.getHeight() * 0.8f), Weight::bold));
                 g.drawText (noteName (n), key.withTrimmedLeft (6.0f), Justification::centredLeft, false);
             }

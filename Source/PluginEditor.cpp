@@ -2,6 +2,7 @@
 #include "App/AppServices.h"
 #include "App/MidiSender.h"
 #include "BinaryData.h"
+#include "DesignSystem.h"
 
 using namespace juce;
 using namespace cb;
@@ -99,7 +100,7 @@ void AnimalTabs::paint (Graphics& g)
         }
         else if (i == hoverTab)
         {
-            g.setColour (Colours::white.withAlpha (0.6f));
+            g.setColour (colour::card.withAlpha (0.6f));
             g.fillRoundedRectangle (r, 7.0f);
         }
         r.removeFromLeft (12.0f);
@@ -233,7 +234,7 @@ public:
             }
             else
             {
-                g.setColour (Colour (0xffc5cad1));
+                g.setColour (colour::keyHoverBorder);
                 g.drawEllipse (dot.reduced (1.0f), 2.0f);
             }
             inner.removeFromLeft (20.0f);
@@ -426,6 +427,18 @@ public:
         };
         addAndMakeVisible (about);
 
+        // Darstellung: System | Hell | Dunkel (ds::Theme, gespeichert im Zustand "theme"; der Editor färbt um)
+        appearance.setAnimal (animal);
+        appearance.setStyle (8.0f, 3.0f, 12.0f);
+        appearance.setSelected ((int) ds::Theme::get().getMode());
+        appearance.onChange = [this] (int i)
+        {
+            const auto mode = (ds::ThemeMode) jlimit (0, 2, i);
+            processor.uiState.setProperty ("theme", ds::Theme::modeToString (mode), nullptr);
+            ds::Theme::get().setMode (mode);
+        };
+        addAndMakeVisible (appearance);
+
         const bool app = services != nullptr;
         for (auto* f : { &output, &input, &rate, &buffer, &midi })
             f->setEnabled (app);
@@ -436,7 +449,7 @@ public:
     }
 
     static constexpr int rowH = 38;
-    int rowsHeight() const { return 10 + 22 + 8 + rowH * 6 + 20 + 8 + 18 + 4 + 16 + 32 + 10 + 34 + 30 + 13 + 34 + 10; }
+    int rowsHeight() const { return 10 + 22 + 8 + rowH * 6 + 20 + 8 + 18 + 4 + 16 + 32 + 10 + 34 + 30 + 8 + 32 + 13 + 34 + 10; }
 
     void resized() override
     {
@@ -463,6 +476,10 @@ public:
         auto dryRow = c.removeFromTop (30);
         dry.setBounds (dryRow.withTrimmedLeft (106).withTrimmedRight (48));
         dryTop = dryRow.getY();
+        c.removeFromTop (8);
+        auto themeRow = c.removeFromTop (32);
+        appearance.setBounds (themeRow.withTrimmedLeft (106));
+        themeTop = themeRow.getY();
         c.removeFromTop (13);
         about.setBounds (c.removeFromTop (34));
     }
@@ -501,6 +518,9 @@ public:
             g.drawText (pb::tr (captions[i]), chFields[i]->getBounds().toFloat().translated (2.0f, -17.0f).withHeight (15.0f),
                         Justification::centredLeft, false);
         g.drawText (pb::tr ("hb.knob.dry"), Rectangle<float> (c.getX() + 4.0f, (float) dryTop, 96.0f, 30.0f), Justification::centredLeft, false);
+        g.setFont (font (12.0f, Weight::semiBold));
+        g.drawText (pb::tr ("cb.settings.theme"), Rectangle<float> (c.getX() + 4.0f, (float) themeTop, 96.0f, 32.0f), Justification::centredLeft, false);
+        g.setFont (font (11.0f, Weight::semiBold));
         g.setColour (colour::text);
         g.setFont (numberFont (12.5f, Weight::bold));
         g.drawText (String (roundToInt (dry.getValue())) + " %", Rectangle<float> (c.getRight() - 46.0f, (float) dryTop, 46.0f, 30.0f), Justification::centredRight, false);
@@ -644,7 +664,8 @@ private:
     FlatSlider dry;
     std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> dryAttachment;
     Button about { "cb.settings.about" };
-    int statusTop = 0, channelLabelTop = 0, dryTop = 0;
+    Segmented appearance { { "cb.theme.system", "cb.theme.light", "cb.theme.dark" } };
+    int statusTop = 0, channelLabelTop = 0, dryTop = 0, themeTop = 0;
 };
 }
 
@@ -729,6 +750,12 @@ HummingbirdEditor::HummingbirdEditor (HummingbirdProcessor& p)
 
     processor.addChangeListener (this);
 
+    // Hell / Dunkel: gespeicherte Wahl (sonst bleibt, was ds::Theme hat: System bzw. für Bilder erzwungen)
+    if (processor.uiState.hasProperty ("theme"))
+        ds::Theme::get().setMode (ds::Theme::modeFromString (processor.uiState.getProperty ("theme").toString()));
+    ds::Theme::get().addChangeListener (this);
+    applyTheme();
+
     int startAnimal = (int) processor.uiState.getProperty ("animal", 0);
     bool startRecord = (bool) processor.uiState.getProperty ("recordMode", false);
 
@@ -797,6 +824,8 @@ HummingbirdEditor::~HummingbirdEditor()
     if (auto* services = hb::AppServices::get())
         services->midiSender.onStatusChanged = nullptr;
     processor.removeChangeListener (this);
+    if (auto* t = ds::Theme::getIfExists())
+        t->removeChangeListener (this);
     setLookAndFeel (nullptr);
 }
 
@@ -842,9 +871,25 @@ void HummingbirdEditor::languageChanged()
     repaint();
 }
 
-void HummingbirdEditor::changeListenerCallback (ChangeBroadcaster*)
+void HummingbirdEditor::changeListenerCallback (ChangeBroadcaster* source)
 {
+    if (source == ds::Theme::getIfExists())
+    {
+        applyTheme();
+        return;
+    }
     updateInstrumentButton();
+}
+
+void HummingbirdEditor::applyTheme()
+{
+    const bool dark = ds::isDark();
+    cb::theme::apply (dark);
+    lookAndFeel.refreshColours();
+    sendLookAndFeelChange();
+    if (auto* top = getTopLevelComponent())
+        top->repaint();
+    repaint();
 }
 
 void HummingbirdEditor::updateInstrumentButton()
@@ -1001,7 +1046,7 @@ void HummingbirdEditor::timerCallback()
 void HummingbirdEditor::paintHeader (Graphics& g)
 {
     const auto header = Rectangle<float> (0.0f, 0.0f, (float) designWidth, (float) headerHeight);
-    g.setColour (Colours::white);
+    g.setColour (colour::card);
     g.fillRect (header);
     g.setColour (colour::cardBorder);
     g.fillRect (header.getX(), header.getBottom() - 1.0f, header.getWidth(), 1.0f);
@@ -1022,7 +1067,7 @@ void HummingbirdEditor::paint (Graphics& g)
     g.fillAll (style (animal).pageBg);
     // Kopfzeile über die ganze Breite (der Inhalt ist beim Vergrößern mittig skaliert)
     const float headerBottom = (float) titleHeight + (float) headerHeight * contentScale;
-    g.setColour (Colours::white);
+    g.setColour (colour::card);
     g.fillRect (0.0f, 0.0f, (float) getWidth(), headerBottom);
     g.setColour (colour::cardBorder);
     g.fillRect (0.0f, headerBottom - contentScale, (float) getWidth(), contentScale);
@@ -1096,7 +1141,7 @@ void HummingbirdEditor::paintTitleBar (Graphics& g)
                 glyph = Colours::white;
             }
             else
-                g.setColour (Colours::black.withAlpha (windowButtonDown ? 0.10f : 0.05f));
+                g.setColour (theme::pick (Colours::black, Colours::white).withAlpha (windowButtonDown ? 0.10f : 0.06f));
             g.fillRect (cell);
         }
         Path p = Drawable::parseSVGPath (icons[i]);

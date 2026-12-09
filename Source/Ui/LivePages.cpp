@@ -52,7 +52,7 @@ void FlatSlider::paint (Graphics& g)
     g.setColour (style (animal).accent);
     g.fillRoundedRectangle (track.withWidth (b.getWidth() * t), 2.0f);
     const auto knob = Rectangle<float> (20.0f, 20.0f).withCentre ({ b.getX() + b.getWidth() * t, b.getCentreY() });
-    g.setColour (Colours::white);
+    g.setColour (theme::pick (Colours::white, Colour (0xffe6e8eb)));
     g.fillEllipse (knob);
     g.setColour (style (animal).accent);
     g.drawEllipse (knob.reduced (1.0f), 2.0f);
@@ -650,7 +650,7 @@ void BeeLive::paint (Graphics& g)
 
     // Akkord-Box (dunkel)
     const auto box = chordBox().toFloat();
-    g.setColour (colour::text);
+    g.setColour (colour::ink);
     g.fillRoundedRectangle (box, 12.0f);
     const int q = hb::harmony::qualityOf (chordType);
     const auto& qs = qualityStyle (q);
@@ -680,7 +680,7 @@ void BeeLive::paint (Graphics& g)
         const auto pill = Rectangle<float> (x, top + 62.0f, w, 20.0f);
         g.setColour (k == 3 ? colour::bumblebee : qs.c);
         g.fillRoundedRectangle (pill, 10.0f);
-        g.setColour (colour::text);
+        g.setColour (colour::ink);   // dunkle Schrift auf der farbigen Pille, in beiden Modi
         g.setFont (font (12.0f, Weight::bold));
         g.drawText (name, pill, Justification::centred, false);
         x += w + 6.0f;
@@ -709,10 +709,10 @@ void BeeLive::paint (Graphics& g)
             }
             else
                 drawKey (g, r, i == hoverCell, false);
-            g.setColour (active ? colour::text : colour::muted);
+            g.setColour (active ? colour::ink : colour::muted);   // aktiv: helle Qualitätsfarbe, dunkle Schrift
             g.setFont (font (10.0f, Weight::bold));
             g.drawText (hb::harmony::degreeLabel (i, c.triad), r.withHeight (r.getHeight() * 0.5f).translated (0.0f, 3.0f), Justification::centred, false);
-            g.setColour (colour::text);
+            g.setColour (active ? colour::ink : colour::text);
             g.setFont (font (13.0f, Weight::bold));
             g.drawText (chordName (c.root, t), r.withTrimmedTop (r.getHeight() * 0.45f).translated (0.0f, -3.0f), Justification::centred, false);
         }
@@ -725,9 +725,9 @@ void BeeLive::paint (Graphics& g)
             const bool active = palette == i * 32 + freeType;
             if (active || i == freeRoot)
             {
-                g.setColour (Colour (0xfffce3a0));
+                g.setColour (colour::selectedBee);
                 g.fillRoundedRectangle (r, 8.0f);
-                g.setColour (Colour (0xfff2d27a));
+                g.setColour (theme::pick (Colour (0xfff2d27a), Colour (0xff8a7330)));
                 g.drawRoundedRectangle (r.reduced (0.5f), 7.5f, 1.0f);
             }
             else

@@ -397,10 +397,12 @@ void testState (HummingbirdProcessor& p, bool expectInstrument)
 /** Farben "Critter Band" (HANDOFF §1, §3): Kontraste nach WCAG AA. Text >= 4,5:1, auch 11-px-Grautexte; fette
     Ziffern/Schrift auf vom Design fest vorgegebenen Akzentflächen (Aufnahmetaste, blauer Nummernkreis, Moll-Pille)
     >= 3:1 und dem Nutzer als Abweichung gemeldet. */
-void testSkinContrast()
+void testSkinContrast (bool dark)
 {
     namespace c = cb::colour;
-    std::printf ("\nKontraste Critter Band\n");
+    cb::theme::apply (dark);
+    std::printf (dark ? "\nKontraste Critter Band (dunkel)\n" : "\nKontraste Critter Band (hell)\n");
+    const auto pk = [dark] (uint32 light, uint32 night) { return Colour (dark ? night : light); };
     const auto pair = [] (const String& name, Colour text, Colour background, double minimum = 4.5)
     {
         const auto ratio = ds::contrastRatio (text, background);
@@ -415,14 +417,19 @@ void testSkinContrast()
     pair ("Grautext #5B6068 auf Segmentspur", c::muted, c::track);
     pair ("Grautext #6B7280 auf Karte (11 px)", c::muted2, c::card);
     pair ("Text auf Feld", c::text, c::field);
-    pair ("Lineal-Grautext auf Roll", c::muted, Colour (0xfffafbfc));
+    pair ("Lineal-Grautext auf Roll", c::muted, pk (0xfffafbfc, 0xff222427));
+    pair ("Klaviatur-Text auf weißer Taste (Roll)", c::muted, pk (0xffffffff, 0xff3a3d42));
+    pair ("Text auf Kopfzeile", c::text, c::card);
+    pair ("Grautext auf Seitenhintergrund", c::muted, c::page);
     pair ("Notenname auf Melodie-Note", Colour (0xff0b2e55), c::melodyNote);
     pair ("Notenname auf aktiver Note", Colour (0xff0b2e55), c::melodyActive);
     pair ("Klaviatur: schwarze Taste", Colour (0xffc9cdd3), c::blackKey);
     pair ("Klavier-Popover: Ton außerhalb der Tonart", c::blackKeyOff, c::blackKey);
-    pair ("Akkordleiste AKKORD", c::stripText, Colour (0xfffbf8f0));
+    pair ("Akkordleiste AKKORD", c::stripText, pk (0xfffbf8f0, 0xff2a2722));
+    pair ("Live-Klaviatur: C-Name auf Skalentaste", dark ? c::text : c::muted, pk (0xffffffff, 0xff4a4d53));
+    pair ("Live-Klaviatur: Name auf leuchtender Taste", Colour (0xff16181b), c::chordNote);
     pair ("Badge neu", c::newText, c::newBg);
-    pair ("Grauweiß auf dunkler Akkord-Box", c::text.interpolatedWith (Colours::white, 0.6f), c::text);
+    pair ("Grauweiß auf dunkler Akkord-Box", c::ink.interpolatedWith (Colours::white, 0.6f), c::ink);
     pair ("Drum-Pad-Name", Colours::white, c::padBg);
     pair ("Aufnehmen: Weiß auf #E5445F (fett)", Colours::white, c::record, 3.0);
 
@@ -440,10 +447,10 @@ void testSkinContrast()
     for (int q = 0; q < 3; ++q)
     {
         const auto& qs = cb::qualityStyle (q);
-        pair ("Akkordname hell auf Box (Qualität " + String (q) + ")", qs.light, c::text);
-        pair ("Ton-Pille (Qualität " + String (q) + ")", c::text, qs.c, q == 1 ? 3.0 : 4.5);
+        pair ("Akkordname hell auf Box (Qualität " + String (q) + ")", qs.light, c::ink);
+        pair ("Ton-Pille (Qualität " + String (q) + ")", c::ink, qs.c, q == 1 ? 3.0 : 4.5);
     }
-    pair ("Akkordton-Text auf Gelb", c::text, c::chordNote);
+    pair ("Akkordton-Text auf Gelb", c::ink, c::chordNote);
 }
 
 //==============================================================================
@@ -1222,6 +1229,40 @@ void testBirdSlide()
     }
 }
 
+/** Hell / Dunkel: die Wahl (System, Hell, Dunkel) färbt sofort um, steht im Zustand und gilt beim nächsten Öffnen. */
+void testThemeSwitch()
+{
+    std::printf ("\nDarstellung hell / dunkel\n");
+    auto p = makeProcessor();
+    std::unique_ptr<AudioProcessorEditor> editor (p->createEditorAndMakeActive());
+    check (! cb::theme::isDark() && cb::colour::card == Colours::white, "Start hell (Tests erzwingen hell)");
+
+    p->uiState.setProperty ("theme", "dark", nullptr);
+    ds::Theme::get().setMode (ds::ThemeMode::dark);   // wie der Segment-Schalter in den Einstellungen
+    pump (30);                                          // ds::Theme meldet den Wechsel asynchron
+    check (cb::theme::isDark() && cb::colour::card != Colours::white && cb::style (0).pageBg.getBrightness() < 0.2f,
+           "Dunkel: Karten, Text und Seitenhintergrund dunkel");
+
+    // Zustand speichern und in einen neuen Prozessor laden: dunkel bleibt
+    MemoryBlock state;
+    p->getStateInformation (state);
+    p->editorBeingDeleted (editor.get());
+    editor = nullptr;
+    ds::Theme::get().setMode (ds::ThemeMode::light);
+    auto copy = makeProcessor();
+    copy->setStateInformation (state.getData(), (int) state.getSize());
+    pump (50);
+    std::unique_ptr<AudioProcessorEditor> second (copy->createEditorAndMakeActive());
+    check (copy->uiState.getProperty ("theme").toString() == "dark" && cb::theme::isDark(), "Wahl gespeichert: nächstes Öffnen dunkel");
+
+    copy->uiState.setProperty ("theme", "light", nullptr);
+    ds::Theme::get().setMode (ds::ThemeMode::light);
+    pump (30);
+    check (! cb::theme::isDark() && cb::colour::card == Colours::white, "zurück auf hell");
+    copy->editorBeingDeleted (second.get());
+    second = nullptr;
+}
+
 /** Frog: jeder Treffer ist ein neuer Schlag, auch bei schneller Folge (16 in 1 s) - kein Hängen in der Endpose;
     der Arm holt zwischen den Treffern wieder aus; Augen bleiben bei schneller Folge zu, danach wieder auf.
     Schreibt nebenbei eine Bildfolge nach snapshots/critter/frosch/folge.png. */
@@ -1702,8 +1743,11 @@ void testEditorPages()
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI gui;
+    ds::Theme::get().setMode (ds::ThemeMode::light);   // Tests laufen hell, egal wie Windows steht (dunkel: eigener Test)
     std::printf ("Hummingbird HostTest\n");
-    testSkinContrast();
+    testSkinContrast (false);
+    testSkinContrast (true);
+    cb::theme::apply (false);
     std::printf ("\nLive mit eingebauter Kolibri-Flöte\n");
 
     auto p = makeProcessor();
@@ -1724,6 +1768,7 @@ int main (int argc, char** argv)
     testBeeSlide();
     testBirdSlide();
     testFrogStrikes();
+    testThemeSwitch();
     testBeeAuto();
     testPreviewPerAnimal();
     testLiveEditSeparation();

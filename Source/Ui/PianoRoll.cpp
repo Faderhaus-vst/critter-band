@@ -6,6 +6,12 @@ using namespace cb;
 
 namespace
 {
+    /** Hell- und Dunkel-Wert einer Farbe der Notenrolle. */
+    Colour pk (uint32 light, uint32 dark)   { return theme::pick (Colour (light), Colour (dark)); }
+}
+
+namespace
+{
     bool isBlack (int pitch) { const int pc = ((pitch % 12) + 12) % 12; return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; }
     const Colour selectBlue { 0xff1e88e5 };
 }
@@ -341,20 +347,20 @@ void PianoRoll::paintRows (Graphics& g, Rectangle<float> area, int keyRoot, int 
         const bool black = isBlack (pitch);
         // Zeilen außerhalb der Tonart dürfen nicht die hellsten sein (sonst springt z.B. H in F-Dur ins Auge):
         // weiße Tasten neutral hellgrau, die Tonart legt nur einen zarten Blauton darüber
-        g.setColour (black ? Colour (0xffeceef2) : Colour (0xfff4f5f7));
+        g.setColour (black ? pk (0xffeceef2, 0xff242629) : pk (0xfff4f5f7, 0xff2a2c30));
         g.fillRect (row);
         if (inKey)
         {
-            g.setColour (keyTint.withAlpha (pitch % 12 == keyRoot % 12 ? 0.10f : 0.055f));
+            g.setColour (keyTint.withAlpha ((pitch % 12 == keyRoot % 12 ? 0.10f : 0.055f) * (theme::isDark() ? 1.8f : 1.0f)));
             g.fillRect (row);
         }
         if (pitch % 12 == 0)
         {
-            g.setColour (Colour (20, 24, 30).withAlpha (0.035f));   // C-Zeile betont
+            g.setColour (theme::isDark() ? Colours::white.withAlpha (0.03f) : Colour (20, 24, 30).withAlpha (0.035f));   // C-Zeile betont
             g.fillRect (row);
         }
         // Trennlinie unter der Zeile: unter C (Oktavgrenze) kräftiger
-        g.setColour (pitch % 12 == 0 ? Colour (0xffc3c8cf) : Colour (0xffe6e8ec));
+        g.setColour (pitch % 12 == 0 ? pk (0xffc3c8cf, 0xff4a4e55) : pk (0xffe6e8ec, 0xff303237));
         g.fillRect (row.getX(), row.getBottom() - 1.0f, row.getWidth(), 1.0f);
     }
 
@@ -367,9 +373,9 @@ void PianoRoll::paintRows (Graphics& g, Rectangle<float> area, int keyRoot, int 
     const double stepLen = showSub ? sub : beatLen;
     const double first = std::floor (scrollBeat / stepLen) * stepLen;
     const double last = beatForX (area.getRight());
-    const auto barColour  = mode == Mode::chords ? Colour (0xffb9ae8c) : Colour (0xffaab1bb);
-    const auto beatColour = mode == Mode::chords ? Colour (0xffd9d2bd) : Colour (0xffd3d7dd);
-    const auto subColour  = mode == Mode::chords ? Colour (0xffece8dc) : Colour (0xffe9ebef);
+    const auto barColour  = mode == Mode::chords ? pk (0xffb9ae8c, 0xff7d7356) : pk (0xffaab1bb, 0xff6b717a);
+    const auto beatColour = mode == Mode::chords ? pk (0xffd9d2bd, 0xff4f4a3a) : pk (0xffd3d7dd, 0xff45494f);
+    const auto subColour  = mode == Mode::chords ? pk (0xffece8dc, 0xff38352d) : pk (0xffe9ebef, 0xff33363b);
     for (double b = first; b <= last + 1.0e-9; b += stepLen)
     {
         const float x = xForBeat (b);
@@ -413,24 +419,24 @@ void PianoRoll::paintKeyboard (Graphics& g, int keyRoot, int keyScale, const std
             g.setColour (c);
         }
         else
-            g.setColour (black ? colour::blackKey : Colours::white);
+            g.setColour (black ? colour::blackKey : pk (0xffffffff, 0xff3a3d42));
         g.fillPath (p);
         if (sound == 0)
         {
-            g.setColour (black ? colour::blackKey : Colour (0xfff0f1f3));
+            g.setColour (black ? colour::blackKey : pk (0xfff0f1f3, 0xff2e3034));
             g.fillRect (key.withTop (key.getBottom() - 1.0f));
         }
 
         auto label = key.withTrimmedLeft (black ? 6.0f : 14.0f);
         if (hb::scales::contains (pitch, keyRoot, keyScale))
         {
-            g.setColour (sound > 0 ? colour::text : cb::style (Animal::hummingbird).accent);
+            g.setColour (sound > 0 ? colour::ink : cb::style (Animal::hummingbird).accent);
             g.fillEllipse (Rectangle<float> (4.0f, 4.0f).withCentre ({ label.getX() + 2.0f, label.getCentreY() }));
         }
         label.removeFromLeft (7.0f);
         if (rowHeight >= 8.0f)
         {
-            g.setColour (sound > 0 ? colour::text : black ? Colour (0xffc9cdd3) : colour::muted);
+            g.setColour (sound > 0 ? Colour (0xff16181b) : black ? Colour (0xffc9cdd3) : colour::muted);
             g.setFont (font (jlimit (7.5f, 9.5f, rowHeight * 0.55f), Weight::bold));
             g.drawText (noteName (pitch), label, Justification::centredLeft, false);
         }
@@ -440,9 +446,9 @@ void PianoRoll::paintKeyboard (Graphics& g, int keyRoot, int keyScale, const std
 void PianoRoll::paintRuler (Graphics& g, int keyRoot, int keyScale)
 {
     const auto band = Rectangle<float> ((float) keyboardWidth, 0.0f, (float) getWidth() - (float) keyboardWidth, (float) rulerHeight);
-    g.setColour (Colour (0xfffafbfc));
+    g.setColour (pk (0xfffafbfc, 0xff222427));
     g.fillRect (band);
-    g.setColour (Colour (0xffeceef1));
+    g.setColour (colour::cardBorder);
     g.fillRect (band.withTop (band.getBottom() - 1.0f));
 
     // Taktnummern
@@ -456,7 +462,7 @@ void PianoRoll::paintRuler (Graphics& g, int keyRoot, int keyScale)
             break;
         if (x >= band.getX() - 0.5f)
         {
-            g.setColour (mode == Mode::chords ? Colour (0xffcfc9b6) : Colour (0xffc9cdd3));
+            g.setColour (mode == Mode::chords ? pk (0xffcfc9b6, 0xff5a5545) : pk (0xffc9cdd3, 0xff4a4e55));
             g.fillRect (x, 0.0f, 1.0f, band.getHeight());
             g.setColour (colour::muted);
             g.drawText (String (b + 1), Rectangle<float> (x + 6.0f, 0.0f, 40.0f, band.getHeight()), Justification::centredLeft, false);
@@ -485,9 +491,10 @@ void PianoRoll::paintRuler (Graphics& g, int keyRoot, int keyScale)
     for (const auto& it : items)
         total += 18.0f + GlyphArrangement::getStringWidth (f, it.text) + 10.0f;
     auto legend = Rectangle<float> (band.getRight() - total - 6.0f - (float) scrollSize, 0.0f, total + 6.0f, band.getHeight() - 1.0f);
-    g.setGradientFill (ColourGradient (Colour (0x00fafbfc), legend.getX() - 16.0f, 0.0f, Colour (0xfffafbfc), legend.getX(), 0.0f, false));
+    const auto rulerBg = pk (0xfffafbfc, 0xff222427);
+    g.setGradientFill (ColourGradient (rulerBg.withAlpha (0.0f), legend.getX() - 16.0f, 0.0f, rulerBg, legend.getX(), 0.0f, false));
     g.fillRect (legend.withX (legend.getX() - 16.0f).withWidth (16.0f));
-    g.setColour (Colour (0xfffafbfc));
+    g.setColour (rulerBg);
     g.fillRect (legend);
     float x = legend.getX() + 4.0f;
     g.setFont (f);
@@ -512,13 +519,13 @@ void PianoRoll::paintRuler (Graphics& g, int keyRoot, int keyScale)
 void PianoRoll::paintStrip (Graphics& g)
 {
     const auto strip = stripArea();
-    g.setColour (Colour (0xfffbf8f0));
+    g.setColour (pk (0xfffbf8f0, 0xff2a2722));
     g.fillRect (strip);
-    g.setColour (Colour (0xffeceef1));
+    g.setColour (colour::cardBorder);
     g.fillRect (strip.withTop (strip.getBottom() - 1.0f));
 
     // Ecke links: "AKKORD"
-    g.setColour (Colour (0xfffbf8f0));
+    g.setColour (pk (0xfffbf8f0, 0xff2a2722));
     g.fillRect (0.0f, strip.getY(), (float) keyboardWidth, strip.getHeight());
     g.setColour (colour::stripText);
     g.setFont (font (9.5f, Weight::extraBold).withExtraKerningFactor (0.08f));
@@ -537,9 +544,9 @@ void PianoRoll::paintStrip (Graphics& g)
         Path dashed;
         const float dashes[] = { 4.0f, 3.0f };
         PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
-        g.setColour (hoverChord == -2 ? Colour (0xfffbf3e1) : Colours::transparentWhite);
+        g.setColour (hoverChord == -2 ? pk (0xfffbf3e1, 0xff3a3122) : Colours::transparentWhite);
         g.fillRoundedRectangle (hint, 5.0f);
-        g.setColour (Colour (0xffc9b98a));
+        g.setColour (pk (0xffc9b98a, 0xff8a7a4e));
         g.fillPath (dashed);
         g.setColour (colour::stripText);
         g.setFont (font (11.0f, Weight::bold));
@@ -565,7 +572,7 @@ void PianoRoll::paintStrip (Graphics& g)
             PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
             if (sel)
             {
-                g.setColour (Colour (0xffdcebfb));
+                g.setColour (colour::selectedSoft);
                 g.fillRoundedRectangle (r, 5.0f);
             }
             g.setColour (sel ? selectBlue : colour::keyHoverBorder);
@@ -576,7 +583,7 @@ void PianoRoll::paintStrip (Graphics& g)
             continue;
         }
 
-        g.setColour (sel ? Colour (0xffdcebfb) : active ? Colours::white : Colours::white.withAlpha (0.6f));
+        g.setColour (sel ? colour::selectedSoft : active ? colour::card : colour::card.withAlpha (0.6f));
         g.fillRoundedRectangle (r, 5.0f);
         g.setColour (sel ? selectBlue : i == hoverChord ? colour::keyHoverBorder : colour::cardBorder);
         g.drawRoundedRectangle (r.reduced (sel ? 1.0f : 0.5f), 5.0f, sel ? 2.0f : 1.0f);
@@ -620,7 +627,7 @@ void PianoRoll::paintNote (Graphics& g, const hb::Note& n, bool sel, bool hovere
             g.setColour (colour::melodyNote.withAlpha (0.16f));
             g.fillRoundedRectangle (r.expanded (2.0f + (float) i * 2.5f), 5.0f);
         }
-        g.setColour (Colours::white);
+        g.setColour (colour::card);
         g.fillRoundedRectangle (r.expanded (2.0f), 4.0f);
     }
     else
@@ -657,7 +664,7 @@ void PianoRoll::paint (Graphics& g)
         clip.addRoundedRectangle (bounds, 12.0f);
         g.reduceClipRegion (clip);
     }
-    g.setColour (Colour (0xfffafbfc));
+    g.setColour (pk (0xfffafbfc, 0xff222427));
     g.fillRect (bounds);
 
     // klingende Töne (Abspielkopf) für die Klaviatur
@@ -686,7 +693,7 @@ void PianoRoll::paint (Graphics& g)
     if (mode == Mode::chords)
         paintStrip (g);
     paintKeyboard (g, keyRoot, keyScale, sounding);
-    g.setColour (Colour (0xffeceef1));
+    g.setColour (colour::cardBorder);
     g.fillRect ((float) keyboardWidth - 0.5f, 0.0f, 1.0f, bounds.getHeight());
 
     {

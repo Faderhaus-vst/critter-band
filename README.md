@@ -5,6 +5,8 @@ next to FL Studio (or any other DAW) and shows up there as a MIDI keyboard.
 
 ![Critter Band: Hummingbird, Live](docs/screenshot.png)
 
+![Critter Band in dark mode: Bee, Live](docs/screenshot-dark.png)
+
 Three animals, three roles. Each has a **Live** mode (play as you sing) and an **Edit Mode** (record, place notes by
 hand, play back, drag to the DAW). Only the animal you have open sounds.
 
@@ -25,6 +27,7 @@ hand, play back, drag to the DAW). Only the animal you have open sounds.
 - **Edit Mode:** piano roll (Hummingbird, Bee) and drum lanes (Frog) with undo, eraser, grid, quantize, tempo with tap,
   count-in and metronome. *Drag to DAW* exports a MIDI file.
 - **English and German** (switch in the settings).
+- **Light and dark:** *Appearance* in the settings (System, Light, Dark); System follows the Windows app mode.
 
 ## MIDI port "Critter Band"
 

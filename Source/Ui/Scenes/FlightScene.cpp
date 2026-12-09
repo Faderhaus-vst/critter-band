@@ -183,8 +183,10 @@ void FlightScene::paint (Graphics& g)
 
     // Hintergrund
     {
-        ColourGradient bg (Colour (0xfff5fbf9), 0.0f, 0.0f, Colour (0xffecf1f8), 0.0f, h, false);
-        bg.addColour (0.7, Colour (0xffeef4fb));
+        // hell: Morgenhimmel; dunkel: Abendhimmel (tiefes Blau)
+        ColourGradient bg (theme::pick (Colour (0xfff5fbf9), Colour (0xff1c2533)), 0.0f, 0.0f,
+                           theme::pick (Colour (0xffecf1f8), Colour (0xff161b24)), 0.0f, h, false);
+        bg.addColour (0.7, theme::pick (Colour (0xffeef4fb), Colour (0xff181e29)));
         g.setGradientFill (bg);
         g.fillRect (area);
     }
@@ -197,10 +199,10 @@ void FlightScene::paint (Graphics& g)
         const float y = laneY ((float) n);
         if (hb::scales::contains (n, root, scale))
         {
-            g.setColour (Colour (30, 136, 229).withAlpha (0.06f));
+            g.setColour (Colour (30, 136, 229).withAlpha (theme::isDark() ? 0.14f : 0.06f));
             g.fillRect (kb, y - 5.0f, w - kb, 10.0f);
         }
-        g.setColour (Colour (91, 96, 104).withAlpha (n % 12 == 0 ? 0.28f : 0.08f));
+        g.setColour (theme::pick (Colour (91, 96, 104), Colour (200, 208, 220)).withAlpha (n % 12 == 0 ? 0.28f : 0.08f));
         g.fillRect (kb, y - 5.0f, w - kb, 1.0f);
     }
 
@@ -260,9 +262,10 @@ void FlightScene::paint (Graphics& g)
         const auto text = noteName (shownNote);
         const float tw = GlyphArrangement::getStringWidth (f, text);
         const Rectangle<float> tag (bx + 112.0f, y - 12.0f, tw + 16.0f, 20.0f);
-        g.setColour (colour::text.withMultipliedAlpha (tagAlpha));
+        // Schild: hell = dunkle Tinte mit weißer Schrift, dunkel = helle Pille mit dunkler Schrift
+        g.setColour (theme::pick (Colour (0xff16181b), Colour (0xffe6e8eb)).withMultipliedAlpha (tagAlpha));
         g.fillRoundedRectangle (tag, 10.0f);
-        g.setColour (Colours::white.withAlpha (tagAlpha));
+        g.setColour (theme::pick (Colours::white, Colour (0xff16181b)).withAlpha (tagAlpha));
         g.setFont (f);
         g.drawText (text, tag, Justification::centred, false);
     }

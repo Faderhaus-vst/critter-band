@@ -67,7 +67,7 @@ void MicButton::paint (Graphics& g)
         drawKey (g, r, hover, down);
     drawIcon (g, Icon::mic, r.withSizeKeepingCentre (18.0f, 18.0f).translated (-1.0f, 0.0f), colour::keyText);
     const bool above = level > gate;
-    const auto led = level > -90.0f ? (above ? colour::live : Colour (0xffb7bdc5)) : colour::toggleOff;
+    const auto led = level > -90.0f ? (above ? colour::live : theme::pick (Colour (0xffb7bdc5), Colour (0xff6d7076))) : colour::toggleOff;
     drawLed (g, { r.getRight() - 9.0f, r.getBottom() - 9.0f }, 6.0f, led, above);
 }
 

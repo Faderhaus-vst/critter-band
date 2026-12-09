@@ -527,24 +527,24 @@ void PondScene::paintFrog (Graphics& g, int idx, AffineTransform t) const
 
     if (closed)
     {
-        stroke (g, a.eyesShut, colour::text, 3.0f);
+        stroke (g, a.eyesShut, colour::ink, 3.0f);
     }
     else
     {
         fill (g, a.eyeWhites, Colours::white);
-        fill (g, a.pupils, colour::text);
+        fill (g, a.pupils, colour::ink);
     }
     fill (g, a.cheeks, rgb (0xfff28ca0).withAlpha (0.55f));
 
     if (closed)
     {
         fill (g, a.mouthHot, rgb (0xffb8334f));
-        g.setColour (colour::text);
+        g.setColour (colour::ink);
         g.strokePath (a.mouthHot, PathStrokeType (2.4f, PathStrokeType::curved, PathStrokeType::rounded));
     }
     else
     {
-        stroke (g, a.mouthRest, colour::text, 2.4f);
+        stroke (g, a.mouthRest, colour::ink, 2.4f);
     }
 
     const Colour head = hot ? Colours::white : rgb (0xfff2efe6);   // Fell blitzt
@@ -633,6 +633,11 @@ void PondScene::paint (Graphics& g)
     g.reduceClipRegion (clip);
 
     paintBackground (g, w, h);
+    if (theme::isDark())   // Nacht über dem Teich: Landschaft dunkler, die Frösche bleiben hell
+    {
+        g.setColour (Colour (0xff0b1222).withAlpha (0.55f));
+        g.fillRect (0.0f, 0.0f, w, h);
+    }
 
     const float s = frogScale (w, h);
     const float svgBottom = h - bottomGap - labelHeight - labelGap;
@@ -641,7 +646,7 @@ void PondScene::paint (Graphics& g)
         const float cx = w * frogCentre[i];
         paintFrog (g, i, AffineTransform::scale (s).translated (cx - 100.0f * s, svgBottom - 214.0f * s));
 
-        g.setColour (rgb (0xff0e4d3a));
+        g.setColour (theme::isDark() ? rgb (0xffd7efe4) : rgb (0xff0e4d3a));
         g.setFont (font (12.0f, Weight::bold));
         g.drawText (frogLook (i).name, Rectangle<float> (cx - 100.0f, svgBottom + labelGap, 200.0f, labelHeight),
                     Justification::centred, false);
