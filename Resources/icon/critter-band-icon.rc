@@ -1,0 +1,3 @@
+// Windows-Icon der exe (Critter Band "Trio"): die mitgelieferte .ico mit 16..256 px, jede Größe einzeln gerendert.
+// Bewusst statt JUCEs ICON_BIG/ICON_SMALL: so bestimmt die .ico selbst, wie die kleinen Größen aussehen.
+IDI_ICON1 ICON "critter-band-icon.ico"

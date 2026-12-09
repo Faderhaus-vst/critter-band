@@ -1,0 +1,11 @@
+build/
+.vs/
+*.user
+*.vst3.zip
+*-Standalone.zip
+snapshots/
+build-test/
+third_party/midi2/
+third_party/samples/
+third_party/*.nupkg
+third_party/*.zip

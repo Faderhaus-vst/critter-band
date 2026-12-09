@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#79c7ee"/>
+      <stop offset="0.75" stop-color="#fdf3d8"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc26f"/>
+      <stop offset="1" stop-color="#3f8a3c"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#36d39a"/>
+      <stop offset="1" stop-color="#0b7a5a"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#6ff0d0"/>
+      <stop offset="1" stop-color="#15928a"/>
+    </linearGradient>
+    <linearGradient id="throat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff5c8a"/>
+      <stop offset="1" stop-color="#b5124d"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="2" y="2" width="96" height="96" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="0" y="0" width="100" height="100" fill="url(#sky)"/>
+    <circle cx="80" cy="20" r="9" fill="#ffd55a" opacity="0.9"/>
+    <path d="M0 78 Q 25 66 50 76 T 100 72 V 100 H 0 Z" fill="url(#hill)"/>
+    <g transform="translate(8 82) rotate(-30)"><path d="M0 0 C 4 -5 12 -5 16 0 C 12 5 4 5 0 0 Z" fill="#2f8a42"/></g>
+    <g transform="translate(92 86) rotate(210)"><path d="M0 0 C 4 -5 12 -5 16 0 C 12 5 4 5 0 0 Z" fill="#22693a"/></g>
+    <g transform="translate(78 84)">
+      <circle cx="0" cy="-3.2" r="2.6" fill="#e8608c"/><circle cx="3" cy="-1" r="2.6" fill="#e8608c"/>
+      <circle cx="1.9" cy="2.6" r="2.6" fill="#e8608c"/><circle cx="-1.9" cy="2.6" r="2.6" fill="#e8608c"/>
+      <circle cx="-3" cy="-1" r="2.6" fill="#e8608c"/><circle cx="0" cy="0" r="1.8" fill="#f7c948"/>
+    </g>
+  </g>
+  <g transform="translate(4 2) scale(0.9)">
+    <path d="M54 46 C64 34 80 26 97 24 C88 33 77 43 63 52 Z" fill="#7fd9cf"/>
+    <path d="M68 66 L96 79 L91 86 Z M63 71 L89 93 L82 97 Z" fill="#14594f"/>
+    <path d="M41 35 C55 33 66 44 70 56 C73 64 74 70 72 74 C64 74 52 68 44 60 C37 54 33 46 34 41 Z" fill="url(#body)"/>
+    <path d="M40 50 C46 62 58 70 70 72 C60 72 46 64 40 50 Z" fill="#fff4d6"/>
+    <ellipse cx="37" cy="39.5" rx="8" ry="7.5" fill="#22b77f"/>
+    <path d="M32 43 C36 51 43 54 47 52 C46 46 41 43 32 43 Z" fill="url(#throat)"/>
+    <path d="M3 46 L31 39.5 L31.5 42.5 Z" fill="#2b1d13"/>
+    <path d="M49 42 C55 26 69 10 93 3 C85 15 78 28 65 45 C60 50 53 49 49 42 Z" fill="url(#wing)"/>
+    <path d="M56 40 L82 12 M60 43 L86 18" stroke="#0e6f6a" stroke-width="0.9" opacity="0.6"/>
+    <circle cx="37" cy="38" r="2" fill="#ffffff"/>
+    <circle cx="37.1" cy="37.9" r="1.3" fill="#1a120c"/>
+  </g>
+  <rect x="2" y="2" width="96" height="96" rx="18" fill="none" stroke="#8a5530" stroke-width="3"/>
+</svg>
