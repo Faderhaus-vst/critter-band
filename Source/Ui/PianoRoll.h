@@ -34,6 +34,11 @@ public:
 
     void setGrid (double beats)                 { grid = beats; }
     double getGrid() const noexcept             { return grid; }
+    /** Schlag an einer Stelle (Komponenten-Koordinaten), -1 außerhalb der Notenfläche (MIDI ablegen). */
+    double beatAtPoint (juce::Point<float> p) const noexcept   { return rollArea().contains (p) ? juce::jmax (0.0, beatForX (p.x)) : -1.0; }
+    /** Ablage-Marke: x eines Schlags und die Notenfläche (Komponenten-Koordinaten). */
+    float xAtBeat (double beat) const noexcept   { return xForBeat (beat); }
+    juce::Rectangle<float> noteArea() const noexcept { return rollArea(); }
     double getStartBeat() const noexcept        { return startBeat; }
     void setPlayhead (double beat, bool visible);
     void setRecording (bool active, double headBeat, double seconds);
@@ -104,6 +109,8 @@ private:
 
     HummingbirdProcessor& processor;
     Mode mode;
+    /** Spur dieses Rolls: Melodie = Hummingbird (0), Akkorde = Bee (1). */
+    int track() const noexcept                  { return mode == Mode::chords ? 1 : 0; }
     hb::NoteSequence working;
     std::vector<bool> selected;
     std::vector<int> selectedChords;

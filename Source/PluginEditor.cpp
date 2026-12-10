@@ -71,6 +71,14 @@ void AnimalTabs::mouseUp (const MouseEvent& e)
         }
 }
 
+int AnimalTabs::tabAt (Point<float> p) const
+{
+    for (int i = 0; i < numAnimals; ++i)
+        if (tab (i).expanded (2.0f).contains (p))
+            return i;
+    return -1;
+}
+
 void AnimalTabs::mouseMove (const MouseEvent& e)
 {
     int h = -1;
@@ -102,6 +110,18 @@ void AnimalTabs::paint (Graphics& g)
         {
             g.setColour (colour::card.withAlpha (0.6f));
             g.fillRoundedRectangle (r, 7.0f);
+        }
+        if (i == dropHover && ! active)
+        {
+            // MIDI wird darübergezogen: zarter Tierton und gestrichelter Rahmen, gleich schaltet der Reiter um
+            g.setColour (style (i).accent.withAlpha (0.16f));
+            g.fillRoundedRectangle (r, 7.0f);
+            Path outline, dashed;
+            outline.addRoundedRectangle (r.reduced (1.0f), 6.5f);
+            const float dashes[] = { 4.0f, 3.0f };
+            PathStrokeType (1.5f).createDashedStroke (dashed, outline, dashes, 2);
+            g.setColour (style (i).accent);
+            g.fillPath (dashed);
         }
         r.removeFromLeft (12.0f);
         const auto icon = r.removeFromLeft (20.0f);
@@ -812,6 +832,14 @@ HummingbirdEditor::HummingbirdEditor (HummingbirdProcessor& p)
         processor.sendSynchronousChangeMessage();
         recordViews[animal]->tick (0.0);
     }
+    if (const auto drop = SystemStats::getEnvironmentVariable ("HB_DROP", {}); drop.isNotEmpty())
+    {
+        // nur für Bildschirmfotos: MIDI wird gerade hereingezogen (Reiter drop = 0..2 markiert, Marke bei Schlag 4)
+        fileDragActive = true;
+        tabs.setDropHover (drop.getIntValue() != animal ? drop.getIntValue() : -1);
+        if (recordMode)
+            recordViews[animal]->setDropMarker (4.0);
+    }
     startTimerHz (60);
 }
 
@@ -1014,6 +1042,16 @@ void HummingbirdEditor::checkMidiService()
 
 void HummingbirdEditor::timerCallback()
 {
+    // MIDI-Ziehen: über einem anderen Reiter verweilt -> Tier wechseln, das Ziehen läuft weiter
+    if (fileDragActive && dragTab >= 0 && Time::getMillisecondCounterHiRes() * 0.001 - dragTabSince >= dragSwitchSeconds)
+    {
+        const int target = dragTab;
+        dragTab = -1;
+        show (target, recordMode);
+        tabs.setDropHover (target);
+        repaint();
+    }
+
     // nicht animieren, wenn das Fenster minimiert ist (Erkennung läuft unabhängig im Audio-Thread)
     if (auto* peer = getPeer())
         if (peer->isMinimised())
@@ -1072,6 +1110,106 @@ void HummingbirdEditor::paint (Graphics& g)
     g.setColour (colour::cardBorder);
     g.fillRect (0.0f, headerBottom - contentScale, (float) getWidth(), contentScale);
     paintTitleBar (g);
+}
+
+//==============================================================================
+// MIDI hereinziehen
+namespace
+{
+    String firstMidiFile (const StringArray& files)
+    {
+        for (const auto& f : files)
+            if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi"))
+                return f;
+        return {};
+    }
+}
+
+bool HummingbirdEditor::isInterestedInFileDrag (const StringArray& files)
+{
+    return firstMidiFile (files).isNotEmpty();
+}
+
+void HummingbirdEditor::fileDragEnter (const StringArray&, int x, int y)  { updateFileDrag ({ x, y }); }
+void HummingbirdEditor::fileDragMove (const StringArray&, int x, int y)   { updateFileDrag ({ x, y }); }
+void HummingbirdEditor::fileDragExit (const StringArray&)                 { endFileDrag(); }
+
+void HummingbirdEditor::updateFileDrag (Point<int> pos)
+{
+    if (! fileDragActive)
+    {
+        fileDragActive = true;
+        repaint();
+    }
+    const int t = tabs.tabAt (tabs.getLocalPoint (this, pos).toFloat());
+    if (t >= 0 && t != animal)
+    {
+        if (t != dragTab)
+        {
+            dragTab = t;
+            dragTabSince = Time::getMillisecondCounterHiRes() * 0.001;
+        }
+    }
+    else
+        dragTab = -1;
+    tabs.setDropHover (t >= 0 && t != animal ? t : -1);
+
+    // Ablage-Marke im Edit Mode
+    for (int i = 0; i < numAnimals; ++i)
+        recordViews[i]->setDropMarker (-1.0);
+    if (recordMode)
+    {
+        auto& rv = *recordViews[animal];
+        rv.setDropMarker (rv.dropBeatAt (rv.getLocalPoint (this, pos)));
+    }
+}
+
+void HummingbirdEditor::endFileDrag()
+{
+    fileDragActive = false;
+    dragTab = -1;
+    tabs.setDropHover (-1);
+    for (int i = 0; i < numAnimals; ++i)
+        recordViews[i]->setDropMarker (-1.0);
+    repaint();
+}
+
+void HummingbirdEditor::filesDropped (const StringArray& files, int x, int y)
+{
+    const auto path = firstMidiFile (files);
+    auto& rv = *recordViews[animal];
+    double beat = recordMode ? rv.dropBeatAt (rv.getLocalPoint (this, Point<int> (x, y))) : -1.0;
+    endFileDrag();
+    if (path.isEmpty())
+        return;
+    if (beat < 0.0)
+        beat = 0.0;   // nicht über der Spur (oder Live): am Anfang
+
+    // die eigene Spur auf sich selbst fallen lassen ("In die DAW" ins selbe Tier) ändert nichts
+    const File file (path);
+    if (file == DawButton::lastDragFile && animal == DawButton::lastDragAnimal)
+        return;
+
+    if (processor.importMidi (file, animal, beat, rv.getGridBeats()))
+        show (animal, true);   // Ergebnis zeigen: Edit Mode des Tiers
+}
+
+void HummingbirdEditor::paintOverChildren (Graphics& g)
+{
+    if (! fileDragActive)
+        return;
+    // Hinweis unten mittig: wohin der Import geht und dass ein Reiter umschaltet
+    const auto text = pb::tr ("cb.drop.hint", String (style (animal).nameKey)) + String::fromUTF8 ("  \xc2\xb7  ") + pb::tr ("cb.drop.tabs");
+    const auto f = font (13.0f * contentScale, Weight::semiBold);
+    const float w = GlyphArrangement::getStringWidth (f, text) + 32.0f * contentScale;
+    const auto pill = Rectangle<float> (w, 34.0f * contentScale).withCentre ({ getWidth() * 0.5f, getHeight() - 34.0f * contentScale });
+    g.setColour (colour::shadow.withAlpha (0.25f));
+    g.fillRoundedRectangle (pill.translated (0.0f, 2.0f), pill.getHeight() * 0.5f);
+    g.setColour (style (animal).ink);
+    g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
+    g.setColour (Colours::white);
+    g.setFont (f);
+    g.drawText (text, pill, Justification::centred, false);
 }
 
 Rectangle<int> HummingbirdEditor::windowButtonArea() const

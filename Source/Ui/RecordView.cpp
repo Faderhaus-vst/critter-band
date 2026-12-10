@@ -17,7 +17,7 @@ hb::sequence::Channels DawButton::channels (HummingbirdProcessor& p)
     return { ch ("melodyChannel"), ch ("chordChannel"), ch ("drumChannel") };
 }
 
-File DawButton::writeTempFile (HummingbirdProcessor& p)
+File DawButton::writeTempFile (HummingbirdProcessor& p, int animal)
 {
     const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("Hummingbird");
     dir.createDirectory();
@@ -26,20 +26,22 @@ File DawButton::writeTempFile (HummingbirdProcessor& p)
             f.deleteFile();
 
     const auto file = dir.getChildFile ("Critter Band " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".mid");
-    hb::sequence::writeMidiFile (p.getSequence(), file, channels (p));
+    hb::sequence::writeMidiFile (p.getSequence (animal), file, channels (p));   // nur die Spur dieses Tiers
     return file;
 }
 
 void DawButton::mouseDrag (const MouseEvent& e)
 {
-    const auto& seq = processor.getSequence();
+    const auto& seq = processor.getSequence ((int) animal);
     if (dragging || e.getDistanceFromDragStart() < 6 || (seq.notes.empty() && seq.drums.empty()))
         return;
 
     dragging = true;
     down = false;
     repaint();
-    const auto file = writeTempFile (processor);
+    const auto file = writeTempFile (processor, (int) animal);
+    lastDragFile = file;
+    lastDragAnimal = (int) animal;
     DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this,
                                                           [safe = SafePointer<DawButton> (this)]
                                                           {
@@ -296,7 +298,7 @@ double DrumLanes::visibleBeats() const
     const auto [num, den] = processor.getTimeSignature();
     const double bar = 4.0 / (double) jmax (1, den) * (double) jmax (1, num);
     double end = 0.0;
-    for (const auto& d : processor.getSequence().drums)
+    for (const auto& d : processor.getSequence (2).drums)
         end = jmax (end, d.end());
     if (recording)
         end = jmax (end, recordHead);
@@ -331,7 +333,7 @@ double DrumLanes::beatAt (float x) const
 
 int DrumLanes::hitAt (Point<float> p) const
 {
-    return hitAt (p, processor.getSequence().drums);
+    return hitAt (p, processor.getSequence (2).drums);
 }
 
 int DrumLanes::hitAt (Point<float> p, const std::vector<hb::Note>& drums) const
@@ -367,7 +369,7 @@ void DrumLanes::mouseDown (const MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         // Radiergummi: Klick löscht den Treffer darunter, Ziehen löscht fortlaufend; ein Undo-Schritt beim Loslassen
-        working = processor.getSequence();
+        working = processor.getSequence (2);
         erasing = true;
         erasedRects.clear();
         lastErasePos = e.position;
@@ -375,7 +377,7 @@ void DrumLanes::mouseDown (const MouseEvent& e)
         return;
     }
 
-    working = processor.getSequence();
+    working = processor.getSequence (2);
     const double step = grid > 0.0 ? grid : 0.25;
     if (hit >= 0)
     {
@@ -434,7 +436,7 @@ void DrumLanes::mouseUp (const MouseEvent&)
     {
         erasing = false;
         if (! erasedRects.empty())
-            processor.setSequence (working, pb::tr ((int) erasedRects.size() == 1 ? "hb.undo.deleteNote" : "hb.undo.deleteNotes"));
+            processor.setSequence (working, pb::tr ((int) erasedRects.size() == 1 ? "hb.undo.deleteNote" : "hb.undo.deleteNotes"), false, 2);
         erasedRects.clear();
         repaint();
         return;
@@ -444,7 +446,7 @@ void DrumLanes::mouseUp (const MouseEvent&)
         auto seq = working;
         hb::sequence::sort (seq.drums);
         dragIndex = -1;
-        processor.setSequence (seq, pb::tr ("hb.undo.addNote"));   // mit Undo
+        processor.setSequence (seq, pb::tr ("hb.undo.addNote"), false, 2);   // mit Undo
     }
     dragIndex = -1;
     dragMoved = false;
@@ -456,9 +458,9 @@ void DrumLanes::mouseDoubleClick (const MouseEvent& e)
     const int hit = hitAt (e.position);
     if (hit < 0)
         return;
-    auto seq = processor.getSequence();
+    auto seq = processor.getSequence (2);
     seq.drums.erase (seq.drums.begin() + hit);
-    processor.setSequence (seq, pb::tr ("hb.undo.deleteNote"));
+    processor.setSequence (seq, pb::tr ("hb.undo.deleteNote"), false, 2);
 }
 
 void DrumLanes::paint (Graphics& g)
@@ -474,7 +476,7 @@ void DrumLanes::paint (Graphics& g)
 
     const Colour colours[3] = { colour::kick, colour::snare, colour::hihat };
     const char* names[3] = { "Kick", "Snare", "Hi-Hat" };
-    const auto& seq = dragIndex >= 0 || erasing ? working : processor.getSequence();
+    const auto& seq = dragIndex >= 0 || erasing ? working : processor.getSequence (2);
     const double beats = visibleBeats();
     const auto [num, den] = processor.getTimeSignature();
     const double beatLen = 4.0 / (double) jmax (1, den), bar = beatLen * (double) jmax (1, num);
@@ -578,20 +580,20 @@ ChordEditor::ChordEditor (HummingbirdProcessor& p, PianoRoll& r) : processor (p)
     all.onClick = [this]
     {
         std::vector<int> s;
-        for (int i = 0; i < (int) processor.getSequence().chords.size(); ++i) s.push_back (i);
+        for (int i = 0; i < (int) processor.getSequence (1).chords.size(); ++i) s.push_back (i);
         roll.setSelectedChords (s);
     };
     none.onClick = [this] { roll.setSelectedChords ({}); };
     erase.onClick = [this]
     {
-        auto seq = processor.getSequence();
+        auto seq = processor.getSequence (1);
         for (int i : roll.getSelectedChords())
             if (isPositiveAndBelow (i, (int) seq.chords.size()))
             {
                 seq.chords[(size_t) i].root = -1;   // Slot bleibt mit Start und Länge, wird leer
                 seq.chords[(size_t) i].custom.clear();
             }
-        processor.setSequence (seq, pb::tr ("hb.undo.chordDelete"));
+        processor.setSequence (seq, pb::tr ("hb.undo.chordDelete"), false, 1);
         roll.setSelectedChords ({});
     };
     erase.setTooltipKey ("cb.bee.delete.tip");
@@ -630,7 +632,7 @@ ChordEditor::ChordEditor (HummingbirdProcessor& p, PianoRoll& r) : processor (p)
 
 void ChordEditor::selectionChanged()
 {
-    const auto& chords = processor.getSequence().chords;
+    const auto& chords = processor.getSequence (1).chords;
     sameRoot = sameType = firstRoot = firstType = -1;
     bool first = true, sameR = true, sameT = true;
     for (int i : roll.getSelectedChords())
@@ -659,7 +661,7 @@ void ChordEditor::selectionChanged()
 
 void ChordEditor::apply (int root, int type)
 {
-    auto seq = processor.getSequence();
+    auto seq = processor.getSequence (1);
     for (int i : roll.getSelectedChords())
         if (isPositiveAndBelow (i, (int) seq.chords.size()))
         {
@@ -670,14 +672,14 @@ void ChordEditor::apply (int root, int type)
             c.custom.clear();   // Grundton/Art gewählt: Töne wieder aus dem Akkord
         }
     const auto selection = roll.getSelectedChords();
-    processor.setSequence (seq, pb::tr ("hb.undo.chordEdit"));
+    processor.setSequence (seq, pb::tr ("hb.undo.chordEdit"), false, 1);
     roll.setSelectedChords (selection);
     preview();
 }
 
 void ChordEditor::preview()
 {
-    const auto& chords = processor.getSequence().chords;
+    const auto& chords = processor.getSequence (1).chords;
     const auto sel = roll.getSelectedChords();
     if (sel.empty() || ! isPositiveAndBelow (sel.front(), (int) chords.size()))
         return;
@@ -741,7 +743,7 @@ void ChordEditor::resized()
 void ChordEditor::paint (Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    const auto& chords = processor.getSequence().chords;
+    const auto& chords = processor.getSequence (1).chords;
     const auto sel = roll.getSelectedChords();
     const bool any = ! sel.empty();
 
@@ -895,7 +897,7 @@ RecordView::RecordView (HummingbirdProcessor& p, Animal a) : processor (p), anim
                                       return;
                                   file = file.withFileExtension ("mid");
                                   processor.uiState.setProperty ("midiFolder", file.getParentDirectory().getFullPathName(), nullptr);
-                                  if (! hb::sequence::writeMidiFile (processor.getSequence(), file, DawButton::channels (processor)))
+                                  if (! hb::sequence::writeMidiFile (processor.getSequence ((int) animal), file, DawButton::channels (processor)))
                                       AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, pb::tr ("hb.saveMidi.title"),
                                                                         pb::tr ("hb.saveMidi.failed", file.getFullPathName()));
                               });
@@ -958,7 +960,7 @@ void RecordView::changeListenerCallback (ChangeBroadcaster*)
     if (roll != nullptr)
     {
         roll->refresh();
-        const auto count = processor.getSequence().notes.size();
+        const auto count = processor.getSequence ((int) animal).notes.size();
         if ((lastNoteCount == 0 && count > 0) || (! processor.isAnalysing() && fitPending && count > 0))
         {
             roll->zoomToFit();
@@ -983,7 +985,7 @@ void RecordView::applyTempo (double value)
     processor.setUserBpm (value);
 
     // vorhandene Spur: Noten bleiben zeitlich am Gesang, das Raster streckt sich
-    auto seq = processor.getSequence();
+    auto seq = processor.getSequence ((int) animal);
     const double target = processor.getUserBpm();
     if (! processor.isRecording() && (! seq.notes.empty() || ! seq.drums.empty()) && std::abs (target - seq.bpm) > 1.0e-3)
     {
@@ -993,7 +995,7 @@ void RecordView::applyTempo (double value)
         for (auto& c : seq.chords) { c.start *= factor; c.length *= factor; }
         seq.audioOffset *= factor;
         seq.bpm = target;
-        processor.setSequence (seq, pb::tr ("hb.undo.tempo"));
+        processor.setSequence (seq, pb::tr ("hb.undo.tempo"), false, (int) animal);
     }
     updateButtons();
 }
@@ -1042,11 +1044,11 @@ void RecordView::showGridMenu()
 
 void RecordView::quantize()
 {
-    auto seq = processor.getSequence();
+    auto seq = processor.getSequence ((int) animal);
     if (animal == Animal::frog)
     {
         hb::sequence::quantize (seq.drums, gridBeats, false);
-        processor.setSequence (seq, pb::tr ("hb.undo.quantize"));
+        processor.setSequence (seq, pb::tr ("hb.undo.quantize"), false, (int) animal);
         return;
     }
     const auto indices = roll->getSelectedOrAll();
@@ -1057,19 +1059,19 @@ void RecordView::quantize()
         for (size_t k = 0; k < indices.size(); ++k)
             seq.notes[(size_t) indices[k]] = subset[k];
     hb::sequence::sort (seq.notes);
-    processor.setSequence (seq, pb::tr ("hb.undo.quantize"), animal == Animal::bee);
+    processor.setSequence (seq, pb::tr ("hb.undo.quantize"), animal == Animal::bee, (int) animal);
 }
 
 void RecordView::toKey()
 {
-    auto seq = processor.getSequence();
+    auto seq = processor.getSequence ((int) animal);
     const auto indices = roll->getSelectedOrAll();
     std::vector<hb::Note> subset;
     for (int i : indices) subset.push_back (seq.notes[(size_t) i]);
     hb::sequence::snapToScale (subset, processor.getKeyRoot(), processor.getKeyScale());
     for (size_t k = 0; k < indices.size() && k < subset.size(); ++k)
         seq.notes[(size_t) indices[k]] = subset[k];
-    processor.setSequence (seq, pb::tr ("hb.undo.toKey"), animal == Animal::bee);
+    processor.setSequence (seq, pb::tr ("hb.undo.toKey"), animal == Animal::bee, (int) animal);
 }
 
 namespace
@@ -1080,7 +1082,7 @@ namespace
     public:
         KeyFinderPopover (HummingbirdProcessor& p, Animal a) : processor (p), animal (a)
         {
-            suggestions = hb::sequence::suggestKeys (processor.getSequence().notes, 5);
+            suggestions = hb::sequence::suggestKeys (processor.getSequence ((int) animal).notes, 5);
             setMouseCursor (MouseCursor::PointingHandCursor);
             setSize (280 + 2 * shadowMargin, 10 + 22 + 6 + jmax (1, (int) suggestions.size()) * 40 + 4 + 30 + 10 + 2 * shadowMargin);
         }
@@ -1322,7 +1324,7 @@ void RecordView::updateButtons()
     metronome.setLatched (processor.getMetronome());
     bpm.setValue (processor.getRecordTempo(), processor.hasHostTempo());
 
-    const auto& seq = processor.getSequence();
+    const auto& seq = processor.getSequence ((int) animal);
     const bool hasNotes = ! seq.notes.empty();
     quantizeButton.setEnabled (animal == Animal::frog ? ! seq.drums.empty() : hasNotes);
     toKeyButton.setEnabled (hasNotes && processor.getKeyScale() != hb::scales::chromatic);
@@ -1417,6 +1419,42 @@ void RecordView::resized()
     if (roll != nullptr) roll->setBounds (editorInner);
     if (lanes != nullptr) lanes->setBounds (editorInner);
     if (chordEditor != nullptr) chordEditor->setBounds (sideCard.reduced (14, 12));
+}
+
+double RecordView::dropBeatAt (Point<int> p) const
+{
+    double beat = -1.0;
+    if (roll != nullptr && roll->isVisible() && roll->getBounds().contains (p))
+        beat = roll->beatAtPoint ((p - roll->getPosition()).toFloat());
+    else if (lanes != nullptr && lanes->isVisible() && lanes->getBounds().contains (p))
+        beat = lanes->beatAtPoint ((p - lanes->getPosition()).toFloat());
+    return beat < 0.0 ? -1.0 : std::round (beat / gridBeats) * gridBeats;
+}
+
+void RecordView::paintOverChildren (Graphics& g)
+{
+    if (dropMarker < 0.0)
+        return;
+    // Ablage-Marke: senkrechte Linie in der Tierfarbe, wo der Import beginnt
+    const auto& st = style (animal);
+    Rectangle<float> area;
+    float x = 0.0f;
+    if (roll != nullptr && roll->isVisible())
+    {
+        area = roll->noteArea().translated ((float) roll->getX(), (float) roll->getY());
+        x = (float) roll->getX() + roll->xAtBeat (dropMarker);
+    }
+    else if (lanes != nullptr && lanes->isVisible())
+    {
+        area = lanes->getBounds().toFloat();
+        x = (float) lanes->getX() + lanes->xAtBeat (dropMarker);
+    }
+    if (area.isEmpty() || x < area.getX() || x > area.getRight())
+        return;
+    g.setColour (st.accent.withAlpha (0.18f));
+    g.fillRect (area.withX (x).withWidth (jmin (120.0f, area.getRight() - x)));
+    g.setColour (st.accent);
+    g.fillRect (x - 1.0f, area.getY(), 2.0f, area.getHeight());
 }
 
 void RecordView::paint (Graphics& g)

@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Model/MidiImport.h"
 #include "PluginEditor.h"
 #include "Ui/InstrumentWindow.h"
 
@@ -42,14 +43,15 @@ namespace
 
     struct SequenceChange : UndoableAction
     {
-        SequenceChange (HummingbirdProcessor& p, hb::NoteSequence b, hb::NoteSequence a)
-            : processor (p), before (std::move (b)), after (std::move (a)) {}
+        SequenceChange (HummingbirdProcessor& p, int a, hb::NoteSequence b, hb::NoteSequence n)
+            : processor (p), animal (a), before (std::move (b)), after (std::move (n)) {}
 
-        bool perform() override { processor.applySequence (after); return true; }
-        bool undo() override    { processor.applySequence (before); return true; }
+        bool perform() override { processor.applySequence (after, animal); return true; }
+        bool undo() override    { processor.applySequence (before, animal); return true; }
         int getSizeInUnits() override { return (int) (before.notes.size() + after.notes.size()) + 1; }
 
         HummingbirdProcessor& processor;
+        int animal;
         hb::NoteSequence before, after;
     };
 }
@@ -1289,11 +1291,11 @@ void HummingbirdProcessor::finishAnalysis (hb::TranscribeResult result, double b
         return;
     }
 
+    const int target = recordTarget == recordMelodyChords ? 1 : 0;   // Bee oder Hummingbird: jeweils die eigene Spur
     hb::NoteSequence seq;
     seq.bpm = bpm;
     seq.audioOffset = offsetBeats;
     seq.notes = hb::sequence::fromTimedNotes (result.notes, bpm, offsetBeats);
-    seq.drums = sequence.drums;   // Drums des Froschs bleiben; Akkorde gehören zur alten Melodie und fallen weg
     hb::sequence::removeOverlaps (seq.notes);
 
     // Gesungene Noten beim Analysieren auf die Tonart einrasten (HANDOFF §5.1, §7.2)
@@ -1318,7 +1320,7 @@ void HummingbirdProcessor::finishAnalysis (hb::TranscribeResult result, double b
     if (recordTarget == recordMelodyChords)
         seq.chords = chordsForMelody (seq.notes);   // Bee: Akkorde gleich nach der Aufnahme
 
-    setSequence (seq, pb::tr ("hb.undo.analysis"));
+    setSequence (seq, pb::tr ("hb.undo.analysis"), false, target);
 }
 
 void HummingbirdProcessor::finishDrumAnalysis (std::vector<hb::Note> drums, double seconds)
@@ -1332,40 +1334,76 @@ void HummingbirdProcessor::finishDrumAnalysis (std::vector<hb::Note> drums, doub
         return;
     }
 
-    auto seq = sequence;
-    if (seq.notes.empty() && seq.drums.empty())
-    {
-        seq.bpm = recordBpm;
-        seq.audioOffset = recordStartOffsetBeats;
-    }
+    auto seq = sequences[2];
+    seq.bpm = recordBpm;
+    seq.audioOffset = recordStartOffsetBeats;
     seq.drums = std::move (drums);
     hb::sequence::sort (seq.drums);
     analysisInfo = pb::tr ("cb.analysis.drums", (int) seq.drums.size(), String (seconds, 1));
-    setSequence (seq, pb::tr ("hb.undo.analysis"));
+    setSequence (seq, pb::tr ("hb.undo.analysis"), false, 2);
 }
 
 //==============================================================================
 // Notenspur
 
-void HummingbirdProcessor::setSequence (const hb::NoteSequence& input, const String& actionName, bool followMelody)
+bool HummingbirdProcessor::importMidi (const File& file, int animal, double atBeat, double grid)
 {
+    FileInputStream in (file);
+    MidiFile midi;
+    return in.openedOk() && midi.readFrom (in) && importMidi (midi, animal, atBeat, grid);
+}
+
+bool HummingbirdProcessor::importMidi (const MidiFile& midi, int animal, double atBeat, double grid)
+{
+    std::vector<hb::midiimport::ImportedNote> notes;
+    if (! hb::midiimport::read (midi, notes) || notes.empty())
+        return false;
+
+    hb::midiimport::Options o;
+    o.grid = grid > 0.0 ? grid : 0.25;
+    const auto [num, den] = getTimeSignature();
+    o.barLength = 4.0 / (double) den * (double) num;
+    o.keyRoot = getKeyRoot();
+    o.scale = getKeyScale();
+    o.four = getChordsFour();
+    o.melodyChannel = (int) std::lround (melodyChannelParam->load());
+    o.chordChannel = (int) std::lround (chordChannelParam->load());
+    o.drumChannel = (int) std::lround (drumChannelParam->load());
+    o.kick = (int) std::lround (kickNoteParam->load());
+    o.snare = (int) std::lround (snareNoteParam->load());
+    o.hat = (int) std::lround (hatNoteParam->load());
+
+    bool follow = false;
+    const auto target = (hb::midiimport::Target) jlimit (0, 2, animal);
+    const int a = track (animal);
+    const auto result = hb::midiimport::apply (sequences[(size_t) a], notes, target, atBeat, o, &follow);
+    if (result == sequences[(size_t) a])
+        return false;
+    setSequence (result, pb::tr ("cb.undo.importMidi"), follow, a);
+    return true;
+}
+
+void HummingbirdProcessor::setSequence (const hb::NoteSequence& input, const String& actionName, bool followMelody, int animal)
+{
+    const int a = track (animal);
     auto s = input;
     const bool melodyChords = std::any_of (s.chords.begin(), s.chords.end(), [] (const auto& c) { return c.melody >= 0; });
     if (followMelody || melodyChords)
         hb::sequence::syncChords (s, (int) rootParam->load(), (int) scaleParam->load(), getChordsFour());
 
-    if (s == sequence)
+    if (s == sequences[(size_t) a])
         return;
 
-    undoManager.beginNewTransaction (actionName);
-    undoManager.perform (new SequenceChange (*this, sequence, s));
+    auto& undo = undoManagers[(size_t) a];
+    undo.beginNewTransaction (actionName);
+    undo.perform (new SequenceChange (*this, a, sequences[(size_t) a], s));
 }
 
-void HummingbirdProcessor::applySequence (const hb::NoteSequence& s)
+void HummingbirdProcessor::applySequence (const hb::NoteSequence& s, int animal)
 {
     {
         const ScopedLock sl (sequenceLock);
-        sequence = s;
+        sequences[(size_t) track (animal)] = s;
     }
 
     if (previewPlaying)
@@ -1386,18 +1424,22 @@ void HummingbirdProcessor::applyKey (int root, int scale)
     if (auto* p = params.getParameter ("scale"))
         p->setValueNotifyingHost (p->convertTo0to1 ((float) jlimit (0, hb::scales::numTypes - 1, scale)));
 
-    auto seq = sequence;
-    hb::sequence::snapToScale (seq.notes, root, scale);
-    // Akkorde, deren Melodie sich nicht geändert hat, bleiben, solange sie passen; die übrigen macht syncChords neu
-    for (auto& c : seq.chords)
-        if (c.melody >= 0 && c.custom.empty() && ! c.isEmpty() && c.quality >= 0 && c.quality < hb::harmony::numTypes
-            && ! hb::harmony::fitsKey (c.root, c.quality, root, scale))
-        {
-            const auto [r, t] = hb::harmony::chordForMelody (c.melody, root, scale, getChordsFour());
-            c.root = r;
-            c.quality = t;
-        }
-    setSequence (seq, pb::tr ("cb.undo.key"));
+    // Tonart gilt für das ganze Projekt: beide Melodiespuren (Hummingbird, Bee), je ein Undo-Schritt im eigenen Tier
+    for (int a = 0; a < 2; ++a)
+    {
+        auto seq = sequences[(size_t) a];
+        hb::sequence::snapToScale (seq.notes, root, scale);
+        // Akkorde, deren Melodie sich nicht geändert hat, bleiben, solange sie passen; die übrigen macht syncChords neu
+        for (auto& c : seq.chords)
+            if (c.melody >= 0 && c.custom.empty() && ! c.isEmpty() && c.quality >= 0 && c.quality < hb::harmony::numTypes
+                && ! hb::harmony::fitsKey (c.root, c.quality, root, scale))
+            {
+                const auto [r, t] = hb::harmony::chordForMelody (c.melody, root, scale, getChordsFour());
+                c.root = r;
+                c.quality = t;
+            }
+        setSequence (seq, pb::tr ("cb.undo.key"), false, a);
+    }
 }
 
 bool HummingbirdProcessor::getChordsFour() const noexcept
@@ -1411,9 +1453,9 @@ void HummingbirdProcessor::setChordsFour (bool four)
         p->setValueNotifyingHost (p->convertTo0to1 ((float) (four ? hb::chords::diatonicSeventh : hb::chords::diatonicTriad)));
 
     // vorhandene Akkordspur folgt (gleiche Akkorde neu: Stufenakkord als Drei- bzw. Vierklang)
-    if (! sequence.chords.empty())
+    if (! sequences[1].chords.empty())
     {
-        auto seq = sequence;
+        auto seq = sequences[1];
         const auto chords = degreeChordsForKey();
         for (auto& c : seq.chords)
         {
@@ -1424,15 +1466,15 @@ void HummingbirdProcessor::setChordsFour (bool four)
                     c.quality = four ? d.seventh : d.triad;
         }
         hb::sequence::setChordSize (seq.chords, four);
-        setSequence (seq, pb::tr ("hb.undo.chords"));
+        setSequence (seq, pb::tr ("hb.undo.chords"), false, 1);
     }
 }
 
 void HummingbirdProcessor::generateChords()
 {
-    auto seq = sequence;
+    auto seq = sequences[1];   // Akkorde gehören zur Bee
     seq.chords = chordsForMelody (seq.notes);
-    setSequence (seq, pb::tr ("hb.undo.chords"));
+    setSequence (seq, pb::tr ("hb.undo.chords"), false, 1);
 }
 
 //==============================================================================
@@ -1441,17 +1483,18 @@ void HummingbirdProcessor::generateChords()
 void HummingbirdProcessor::rebuildPreviewSchedule (double fromBeat)
 {
     const double sr = currentSampleRate > 0.0 ? currentSampleRate : 48000.0;
-    const double samplesPerBeat = sr * 60.0 / sequence.bpm;
+    const bool withMelody = (previewTracks & previewMelody) != 0, withChords = (previewTracks & previewChords) != 0,
+               withDrums = (previewTracks & previewDrums) != 0;
+    // jede Spur kommt aus ihrem Tier: Melodie = Hummingbird, Akkorde = Bee, Drums = Frog; Tempo der ersten gewählten
+    const auto& base = sequences[withMelody ? 0 : withChords ? 1 : withDrums ? 2 : (size_t) track (-1)];
+    const double samplesPerBeat = sr * 60.0 / base.bpm;
 
     std::vector<ScheduledEvent> events;
-    events.reserve (sequence.notes.size() * 2);
+    events.reserve (sequences[0].notes.size() * 2);
     juce::int64 end = 0;
     const int melodyCh = channelForSlot (0), chordCh = channelForSlot (1), drumCh = channelForSlot (2);
 
-    const bool withMelody = (previewTracks & previewMelody) != 0, withChords = (previewTracks & previewChords) != 0,
-               withDrums = (previewTracks & previewDrums) != 0;
-
-    for (const auto& note : withMelody ? sequence.notes : std::vector<hb::Note>())
+    for (const auto& note : withMelody ? sequences[0].notes : std::vector<hb::Note>())
     {
         const auto on = (juce::int64) std::llround (note.start * samplesPerBeat);
         const auto off = jmax (on + 1, (juce::int64) std::llround (note.end() * samplesPerBeat));
@@ -1461,7 +1504,7 @@ void HummingbirdProcessor::rebuildPreviewSchedule (double fromBeat)
     }
 
     // Akkordspur auf dem Akkord-Kanal, etwas leiser
-    for (const auto& chord : withChords ? sequence.chords : std::vector<hb::ChordEvent>())
+    for (const auto& chord : withChords ? sequences[1].chords : std::vector<hb::ChordEvent>())
     {
         const auto on = (juce::int64) std::llround (chord.start * samplesPerBeat);
         const auto off = jmax (on + 1, (juce::int64) std::llround (chord.end() * samplesPerBeat) - 1);
@@ -1479,7 +1522,7 @@ void HummingbirdProcessor::rebuildPreviewSchedule (double fromBeat)
     }
 
     // Drums des Froschs auf dem Drum-Kanal
-    for (const auto& note : withDrums ? sequence.drums : std::vector<hb::Note>())
+    for (const auto& note : withDrums ? sequences[2].drums : std::vector<hb::Note>())
     {
         const auto on = (juce::int64) std::llround (note.start * samplesPerBeat);
         const auto off = jmax (on + 1, (juce::int64) std::llround (note.end() * samplesPerBeat));
@@ -1497,7 +1540,7 @@ void HummingbirdProcessor::rebuildPreviewSchedule (double fromBeat)
     if ((int) events.size() > maxScheduledEvents)
         events.resize ((size_t) maxScheduledEvents);
 
-    const auto voiceOffset = (juce::int64) std::llround (sequence.audioOffset * samplesPerBeat);
+    const auto voiceOffset = (juce::int64) std::llround (base.audioOffset * samplesPerBeat);
     // Stimme nur zur passenden Spur: Gesang zu Melodie/Akkorden, Beatbox zu den Drums
     voiceInPreview = previewWithVoice && ! recordedAudio.empty()
                   && (recordedTarget == recordDrums ? withDrums : (withMelody || withChords));
@@ -1518,7 +1561,7 @@ void HummingbirdProcessor::rebuildPreviewSchedule (double fromBeat)
     previewPosition = position;
     previewEnd = end + (juce::int64) (sr * 0.3);
     voiceOffsetSamples = voiceOffset;
-    previewBpm = sequence.bpm;
+    previewBpm = base.bpm;
     previewBeat = fromBeat;
 }
 
@@ -1654,7 +1697,12 @@ void HummingbirdProcessor::getStateInformation (MemoryBlock& destData)
 
     {
         const ScopedLock sl (sequenceLock);
-        root.appendChild (sequence.toValueTree(), nullptr);
+        for (int a = 0; a < 3; ++a)
+        {
+            auto tree = sequences[(size_t) a].toValueTree();
+            tree.setProperty ("animal", a, nullptr);   // seit den getrennten Spuren
+            root.appendChild (tree, nullptr);
+        }
     }
 
     root.appendChild (uiState.createCopy(), nullptr);
@@ -1700,21 +1748,45 @@ void HummingbirdProcessor::setStateInformation (const void* data, int sizeInByte
         if (auto* inst = xml->getChildByName (slot == 0 ? String ("Instrument") : "Instrument" + String (slot)))
             instrumentXml[(size_t) slot] = std::make_shared<XmlElement> (*inst);
 
-    auto seq = std::make_shared<hb::NoteSequence>();
-    if (auto* s = xml->getChildByName ("Sequence"))
-        *seq = hb::NoteSequence::fromValueTree (ValueTree::fromXml (*s));
+    // Spuren je Tier; ältere Zustände hatten eine gemeinsame Spur: die Melodie bekommen Hummingbird und Bee als
+    // getrennte Kopien (Bee mit ihren Akkorden), die Drums der Frosch
+    auto seqs = std::make_shared<std::array<hb::NoteSequence, 3>>();
+    bool perAnimal = false;
+    for (auto* s : xml->getChildWithTagNameIterator ("Sequence"))
+    {
+        const auto tree = ValueTree::fromXml (*s);
+        if (tree.hasProperty ("animal"))
+        {
+            (*seqs)[(size_t) jlimit (0, 2, (int) tree.getProperty ("animal"))] = hb::NoteSequence::fromValueTree (tree);
+            perAnimal = true;
+        }
+        else if (! perAnimal)
+        {
+            const auto shared = hb::NoteSequence::fromValueTree (tree);
+            for (auto& part : *seqs)
+                part = shared;
+            (*seqs)[0].chords.clear();   // Hummingbird: nur die Melodie
+            (*seqs)[0].drums.clear();
+            (*seqs)[1].drums.clear();    // Bee: Melodie und Akkorde
+            (*seqs)[2].notes.clear();    // Frog: nur die Drums
+            (*seqs)[2].chords.clear();
+        }
+    }
 
     ValueTree ui ("Ui");
     if (auto* u = xml->getChildByName ("Ui"))
         ui = ValueTree::fromXml (*u);
 
     // Instrument und Notenspur nur auf dem Message-Thread anfassen
-    auto apply = [this, instrumentXml, seq, ui]
+    auto apply = [this, instrumentXml, seqs, ui]
     {
         uiState.copyPropertiesAndChildrenFrom (ui, nullptr);
         loadRecordSettings();
-        applySequence (*seq);
-        undoManager.clearUndoHistory();
+        for (int a = 0; a < 3; ++a)
+        {
+            applySequence ((*seqs)[(size_t) a], a);
+            undoManagers[(size_t) a].clearUndoHistory();
+        }
 
         for (int slot = 0; slot < numSlots; ++slot)
         {
@@ -1787,5 +1859,5 @@ void HummingbirdProcessor::loadDemo (int animal)
     }
 
     analysisInfo = {};
-    applySequence (seq);
+    applySequence (seq, animal);
 }

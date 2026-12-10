@@ -16,6 +16,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/Ui/Critter.h"
+#include "../Source/Model/MidiImport.h"
 #include "../Source/Ui/Scenes/FlightScene.h"
 #include "../Source/Ui/Scenes/SwarmScene.h"
 #include "../Source/Ui/Scenes/PondScene.h"
@@ -118,6 +119,17 @@ std::vector<SungNote> melody()
         t += 0.55;
     }
     return m;
+}
+
+/** Testspur mit Melodie, Akkorden und Drums auf die getrennten Spuren der Tiere verteilen. */
+void setAllTracks (HummingbirdProcessor& p, const hb::NoteSequence& seq, bool followMelody = true)
+{
+    auto bird = seq;  bird.chords.clear();  bird.drums.clear();
+    auto bee = seq;   bee.drums.clear();
+    auto frog = seq;  frog.notes.clear();   frog.chords.clear();
+    p.setSequence (bird, "test", false, 0);
+    p.setSequence (bee, "test", followMelody, 1);
+    p.setSequence (frog, "test", false, 2);
 }
 
 void pump (int ms)
@@ -331,11 +343,12 @@ void testPreview (HummingbirdProcessor& p)
 
     // Akkordspur: aus der Melodie erzeugen (rückgängig machbar), beim Vorhören auf Kanal 2
     std::printf ("\nAkkordspur\n");
+    p.setSequence (p.getSequence (0), "test", false, 1);   // Bee hat ihre eigene Spur: Melodie dorthin kopieren
     p.generateChords();
-    const auto chordCount = p.getSequence().chords.size();
+    const auto chordCount = p.getSequence (1).chords.size();
     check (chordCount > 0, "Akkorde aus der Melodie erzeugt (" + String ((int) chordCount) + ")");
     size_t chordNotes = 0;
-    for (const auto& c : p.getSequence().chords) chordNotes += c.pitches().size();
+    for (const auto& c : p.getSequence (1).chords) chordNotes += c.pitches().size();
     p.startPreview (0.0);
     MidiBuffer midi;
     AudioBuffer<float> buffer (2, blockSize);
@@ -351,8 +364,8 @@ void testPreview (HummingbirdProcessor& p)
     }
     check (onCh1 == (int) expected && onCh2 == (int) chordNotes, "Vorhören: Melodie Kanal 1, " + String ((int) chordNotes) + " Akkordtöne Kanal 2 ("
                                                                        + String (onCh2) + ")");
-    p.getUndoManager().undo();
-    check (p.getSequence().chords.empty(), "Akkorde erzeugen ist rückgängig machbar");
+    p.getUndoManager (1).undo();
+    check (p.getSequence (1).chords.empty(), "Akkorde erzeugen ist rückgängig machbar");
     p.params.getParameter ("live")->setValueNotifyingHost (1.0f);
 }
 
@@ -582,6 +595,7 @@ void testCritterApp()
     std::printf ("\nCritter Band: Tiere, Akkordspur, Drums\n");
     auto p = makeProcessor();
     p->setCountIn (false);
+    p->setLiveAnimal (1);   // Bee offen: setSequence/getSequence ohne Tier gelten der Bee
     setParam (*p, "root", 0.0f);
     setParam (*p, "scale", (float) hb::scales::major);
 
@@ -636,7 +650,7 @@ void testCritterApp()
     for (int i = 0; i < 300 && p->isAnalysing(); ++i)
         pump (20);
     pump (50);
-    const auto& drums = p->getSequence().drums;
+    const auto& drums = p->getSequence (2).drums;   // eigene Spur des Froschs
     int kicks = 0, snares = 0, hats = 0;
     for (const auto& d : drums)
     {
@@ -649,7 +663,9 @@ void testCritterApp()
     check (p->getSequence().notes == melodyBefore, "Drum-Aufnahme lässt die Melodie stehen");
 
     // MIDI-Datei: Melodie Kanal 1, Akkorde Kanal 2, Drums Kanal 10
-    const auto file = hb::sequence::toMidiFile (p->getSequence());
+    auto combined = p->getSequence (1);
+    combined.drums = p->getSequence (2).drums;
+    const auto file = hb::sequence::toMidiFile (combined);
     bool channelsOk = file.getNumTracks() == 3;
     const int expectCh[3] = { 1, 2, 10 };
     for (int t = 0; channelsOk && t < 3; ++t)
@@ -664,8 +680,8 @@ void testCritterApp()
     auto copy = makeProcessor();
     copy->setStateInformation (state.getData(), (int) state.getSize());
     pump (50);
-    check (copy->getSequence().drums.size() == drums.size() && copy->getSequence().chords.size() == 3
-           && copy->getSequence().chords[0].melody == 69 && copy->getSequence().chords[0].notes == 4, "Zustand: Drums und Akkordspur gespeichert");
+    check (copy->getSequence (2).drums.size() == drums.size() && copy->getSequence (1).chords.size() == 3
+           && copy->getSequence (1).chords[0].melody == 69 && copy->getSequence (1).chords[0].notes == 4, "Zustand: Drums und Akkordspur gespeichert");
 }
 
 /** Tempo-Popover (Rückmeldung 08.12.): nach dem Eintippen funktionieren Pfeile und Tap weiter; Esc verwirft. */
@@ -773,16 +789,16 @@ void testEditMode()
     const Point<float> hitPos (400.0f, 60.0f), moved (520.0f, 60.0f);
     lanes.mouseDown (mouseAt (lanes, hitPos, hitPos));
     lanes.mouseUp (mouseAt (lanes, hitPos, hitPos));
-    check (p->getSequence().drums.size() == 1 && p->getSequence().drums[0].pitch == 36, "Frog: Klick setzt einen Kick");
-    const double before = p->getSequence().drums[0].start;
+    check (p->getSequence (2).drums.size() == 1 && p->getSequence (2).drums[0].pitch == 36, "Frog: Klick setzt einen Kick");
+    const double before = p->getSequence (2).drums[0].start;
     lanes.mouseDown (mouseAt (lanes, hitPos, hitPos));
     lanes.mouseDrag (mouseAt (lanes, moved, hitPos));
     lanes.mouseUp (mouseAt (lanes, moved, hitPos));
-    check (p->getSequence().drums.size() == 1 && p->getSequence().drums[0].start > before, "Frog: Ziehen verschiebt den Treffer");
-    p->getUndoManager().undo();
-    check (std::abs (p->getSequence().drums[0].start - before) < 1.0e-9, "Frog: Verschieben ist rückgängig machbar");
+    check (p->getSequence (2).drums.size() == 1 && p->getSequence (2).drums[0].start > before, "Frog: Ziehen verschiebt den Treffer");
+    p->getUndoManager (2).undo();
+    check (std::abs (p->getSequence (2).drums[0].start - before) < 1.0e-9, "Frog: Verschieben ist rückgängig machbar");
     lanes.mouseDoubleClick (mouseAt (lanes, hitPos, hitPos, 2));
-    check (p->getSequence().drums.empty(), "Frog: Doppelklick löscht");
+    check (p->getSequence (2).drums.empty(), "Frog: Doppelklick löscht");
 
     // Radiergummi: rechte Taste gedrückt ziehen löscht jede Note auf dem Weg, ein Undo-Schritt
     const ModifierKeys right (ModifierKeys::rightButtonModifier);
@@ -810,13 +826,13 @@ void testEditMode()
         lanes.mouseDown (mouseAt (lanes, at, at));
         lanes.mouseUp (mouseAt (lanes, at, at));
     }
-    const auto drumCount = p->getSequence().drums.size();
+    const auto drumCount = p->getSequence (2).drums.size();
     lanes.mouseDown (mouseAt (lanes, { 280.0f, 60.0f }, { 280.0f, 60.0f }, 1, right));
     lanes.mouseDrag (mouseAt (lanes, { 560.0f, 60.0f }, { 280.0f, 60.0f }, 1, right));
     lanes.mouseUp (mouseAt (lanes, { 560.0f, 60.0f }, { 280.0f, 60.0f }, 1, right));
-    check (drumCount == 3 && p->getSequence().drums.empty(), "Radiergummi (Frog): löscht alle 3 Treffer auf dem Weg");
-    p->getUndoManager().undo();
-    check (p->getSequence().drums.size() == 3, "Radiergummi (Frog): ein Undo-Schritt");
+    check (drumCount == 3 && p->getSequence (2).drums.empty(), "Radiergummi (Frog): löscht alle 3 Treffer auf dem Weg");
+    p->getUndoManager (2).undo();
+    check (p->getSequence (2).drums.size() == 3, "Radiergummi (Frog): ein Undo-Schritt");
 }
 
 /** Tonbereich folgt dem Gesang: tiefe Stimme (G2) und hohe Stimme (C7) werden sichtbar, bei Stille bleibt er stehen,
@@ -1035,7 +1051,7 @@ void testBeeFullChords()
         hb::NoteSequence seq;
         seq.bpm = 120.0;
         seq.notes = { { 72, 0.0, 1.0, 100 }, { 76, 1.0, 1.0, 100 }, { 79, 2.0, 1.0, 100 }, { 77, 3.0, 1.0, 100 } };
-        p->setSequence (seq, "test", true);
+        p->setSequence (seq, "test", true, 1);   // Bee-Spur
         p->startPreview (0.0, HummingbirdProcessor::previewChords);
         AudioBuffer<float> buffer (2, blockSize);
         MidiBuffer midi;
@@ -1229,6 +1245,218 @@ void testBirdSlide()
     }
 }
 
+/** Jedes Tier hat seine eigene Spur: Aufnahme bzw. Bearbeitung im Kolibri ändert die Bienen nicht (und umgekehrt),
+    Ziehen kopiert, Undo gilt je Tier, ältere Zustände mit gemeinsamer Spur werden in getrennte Kopien aufgeteilt. */
+void testSeparateTracks()
+{
+    std::printf ("\nGetrennte Spuren je Tier\n");
+    auto p = makeProcessor();
+    hb::NoteSequence bird;
+    bird.notes = { { 60, 0.0, 1.0, 100 }, { 64, 1.0, 1.0, 100 } };
+    p->setSequence (bird, "test", false, 0);
+    check (p->getSequence (0).notes.size() == 2 && p->getSequence (1).notes.empty() && p->getSequence (2).drums.empty(),
+           "Noten im Kolibri: Bienen und Frösche bleiben leer");
+
+    hb::NoteSequence bee;
+    bee.notes = { { 69, 0.0, 2.0, 100 } };
+    p->setSequence (bee, "test", true, 1);
+    check (p->getSequence (1).notes.size() == 1 && p->getSequence (1).chords.size() == 1 && p->getSequence (0).notes.size() == 2
+           && p->getSequence (0).chords.empty(), "Noten in den Bienen (mit Akkord): der Kolibri bleibt unverändert");
+
+    // Aufnahme-Analyse landet im aufnehmenden Tier (hier: Bee über die Demo-Spur, Kolibri unverändert)
+    p->loadDemo (1);
+    check (p->getSequence (1).notes.size() > 5 && p->getSequence (0).notes.size() == 2, "Spur der Bee neu: Kolibri unverändert");
+
+    // Undo je Tier
+    p->getUndoManager (0).undo();
+    check (p->getSequence (0).notes.empty() && p->getSequence (1).notes.size() > 5, "Undo im Kolibri nimmt nur den Kolibri zurück");
+    p->getUndoManager (0).redo();
+    check (p->getSequence (0).notes.size() == 2, "Redo im Kolibri");
+
+    // Ziehen kopiert: Kolibri-Spur als MIDI in die Bienen, danach Kolibri ändern -> Bienen bleiben
+    p->getUndoManager (1).clearUndoHistory();
+    const auto file = cb::DawButton::writeTempFile (*p, 0);
+    check (p->importMidi (file, 1, 0.0, 0.25), "Kolibri-MIDI in die Bienen gezogen");
+    const auto beeAfter = p->getSequence (1);
+    check (beeAfter.notes.size() >= 2 && beeAfter.notes[0].pitch == 60, "Bienen haben eine Kopie der Melodie");
+    auto changed = p->getSequence (0);
+    changed.notes[0].pitch = 72;
+    p->setSequence (changed, "test", false, 0);
+    check (p->getSequence (1).notes[0].pitch == 60, "Kopie, keine Verknüpfung: Änderung im Kolibri ändert die Bienen nicht");
+    p->getUndoManager (1).undo();
+    check (p->getSequence (1).notes.size() == beeAfter.notes.size() - 2 || p->getSequence (1).notes.size() > 5,
+           "Undo in den Bienen nimmt den Import zurück");
+    file.deleteFile();
+
+    // „In die DAW“ je Tier: nur die eigene Spur
+    hb::NoteSequence drums;
+    drums.drums = { { 36, 0.0, 0.25, 100 } };
+    p->setSequence (drums, "test", false, 2);
+    std::vector<hb::midiimport::ImportedNote> inFile;
+    const auto frogFile = cb::DawButton::writeTempFile (*p, 2);
+    hb::midiimport::read (frogFile, inFile);
+    check (inFile.size() == 1 && inFile[0].channel == 10, "In die DAW (Frog): nur die Drums");
+    frogFile.deleteFile();
+
+    // Migration: alter Zustand mit gemeinsamer Spur (ohne "animal")
+    {
+        hb::NoteSequence shared;
+        shared.notes = { { 62, 0.0, 1.0, 100 } };
+        shared.chords = hb::sequence::chordsPerNote (shared.notes, 0, 1, false);
+        shared.drums = { { 38, 1.0, 0.25, 100 } };
+        auto src = makeProcessor();
+        MemoryBlock state;
+        src->getStateInformation (state);
+        auto xml = AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        while (auto* old = xml->getChildByName ("Sequence"))
+            xml->removeChildElement (old, true);
+        xml->addChildElement (shared.toValueTree().createXml().release());   // wie vor den getrennten Spuren
+        MemoryBlock oldState;
+        AudioProcessor::copyXmlToBinary (*xml, oldState);
+        auto dst = makeProcessor();
+        dst->setStateInformation (oldState.getData(), (int) oldState.getSize());
+        pump (50);
+        check (dst->getSequence (0).notes.size() == 1 && dst->getSequence (0).chords.empty() && dst->getSequence (0).drums.empty(),
+               "Migration: Kolibri bekommt die Melodie");
+        check (dst->getSequence (1).notes.size() == 1 && dst->getSequence (1).chords.size() == 1 && dst->getSequence (1).drums.empty(),
+               "Migration: Bienen bekommen Melodie und Akkorde (eigene Kopie)");
+        check (dst->getSequence (2).drums.size() == 1 && dst->getSequence (2).notes.empty(), "Migration: Frösche bekommen die Drums");
+        // und neu gespeichert: je Tier
+        MemoryBlock again;
+        dst->getStateInformation (again);
+        auto copy = makeProcessor();
+        copy->setStateInformation (again.getData(), (int) again.getSize());
+        pump (50);
+        check (copy->getSequence (0).notes.size() == 1 && copy->getSequence (1).chords.size() == 1 && copy->getSequence (2).drums.size() == 1,
+               "neues Format: Spuren je Tier gespeichert und geladen");
+    }
+}
+
+/** MIDI hereinziehen: Akkorde gruppieren und aufs Raster setzen (Bee), reine Melodie harmonisieren, Drums zuordnen
+    (Frog), Ablagestelle, ein Undo-Schritt; im Editor schaltet Verweilen über einem Reiter beim Ziehen das Tier um. */
+namespace
+{
+    MidiFile makeMidi (const std::vector<std::tuple<int, double, double, int>>& notes)   // Ton, Start, Länge (Schläge), Kanal
+    {
+        MidiMessageSequence track;
+        for (const auto& [pitch, start, length, channel] : notes)
+        {
+            track.addEvent (MidiMessage::noteOn (channel, pitch, (uint8) 100), start * 960.0);
+            track.addEvent (MidiMessage::noteOff (channel, pitch), (start + length) * 960.0);
+        }
+        track.updateMatchedPairs();
+        MidiFile file;
+        file.setTicksPerQuarterNote (960);
+        file.addTrack (track);
+        return file;
+    }
+
+    File writeMidi (const MidiFile& m, const String& name)
+    {
+        const auto f = File::getSpecialLocation (File::tempDirectory).getChildFile (name);
+        f.deleteFile();
+        FileOutputStream out (f);
+        m.writeTo (out, 1);
+        return f;
+    }
+
+    cb::AnimalTabs* findTabs (Component& c)
+    {
+        if (auto* t = dynamic_cast<cb::AnimalTabs*> (&c))
+            return t;
+        for (auto* child : c.getChildren())
+            if (auto* t = findTabs (*child))
+                return t;
+        return nullptr;
+    }
+}
+
+void testMidiImport()
+{
+    std::printf ("\nMIDI hereinziehen\n");
+    // Akkordfolge C - F - G, leicht neben dem Raster gespielt (Kanal 1, wie aus FL)
+    const auto chordsMidi = makeMidi ({ { 60, 0.02, 2.0, 1 }, { 64, 0.0, 2.0, 1 }, { 67, 0.01, 2.0, 1 },
+                                        { 65, 2.03, 2.0, 1 }, { 69, 1.98, 2.0, 1 }, { 72, 2.0, 2.0, 1 },
+                                        { 67, 4.0, 1.9, 1 }, { 71, 4.02, 1.9, 1 }, { 74, 3.99, 1.9, 1 } });
+    {
+        auto p = makeProcessor();
+        p->setLiveAnimal (1);
+        p->getUndoManager().clearUndoHistory();
+        check (p->importMidi (chordsMidi, 1, 0.0, 0.25), "Bee: Akkordfolge übernommen");
+        const auto& s = p->getSequence();
+        bool grouped = s.chords.size() == 3 && s.notes.size() == 3;
+        for (size_t i = 0; grouped && i < 3; ++i)
+            grouped = std::abs (s.chords[i].start - 2.0 * (double) i) < 1.0e-6 && s.chords[i].pitches().size() == 2
+                   && std::abs (s.notes[i].start - 2.0 * (double) i) < 1.0e-6;
+        check (grouped, "Bee: gleichzeitige Töne = ein Akkord, Einsätze aufs Raster (0, 2, 4)");
+        check (grouped && s.notes[0].pitch == 67 && s.notes[1].pitch == 72 && s.notes[2].pitch == 74,
+               "Bee: höchster Ton = Melodienote (G, C, D)");
+        check (grouped && s.chords[0].root == 0 && s.chords[1].root == 5 && s.chords[2].root == 7 && s.chords[0].quality == 0,
+               "Bee: Akkorde erkannt (C, F, G)");
+        p->getUndoManager().undo();
+        check (p->getSequence().notes.empty() && p->getSequence().chords.empty(), "Undo nimmt den Import zurück");
+    }
+    {
+        // reine Melodie in Bee: harmonisiert (Melodie + automatische Akkorde)
+        auto p = makeProcessor();
+        p->setLiveAnimal (1);
+        check (p->importMidi (makeMidi ({ { 60, 0.0, 1.0, 1 }, { 64, 1.0, 1.0, 1 }, { 67, 2.0, 1.0, 1 } }), 1, 0.0, 0.25)
+               && p->getSequence().notes.size() == 3 && p->getSequence().chords.size() == 3,
+               "Bee: Melodie allein wird harmonisiert (3 Noten, 3 Akkorde)");
+        // Kolibri: aus Akkorden bleibt die oberste Stimme
+        auto q = makeProcessor();
+        check (q->importMidi (chordsMidi, 0, 0.0, 0.25) && q->getSequence().notes.size() == 3 && q->getSequence().notes[2].pitch == 74,
+               "Hummingbird: oberste Stimme als Melodie");
+        // Ablagestelle: Takt 3 (Schlag 8), leere Takte am Dateianfang fallen weg
+        auto r = makeProcessor();
+        r->importMidi (makeMidi ({ { 62, 4.0, 1.0, 1 } }), 0, 8.0, 0.25);
+        check (r->getSequence().notes.size() == 1 && std::abs (r->getSequence().notes[0].start - 8.0) < 1.0e-6,
+               "Ablage bei Schlag 8: Inhalt beginnt dort (leerer Takt der Datei fällt weg)");
+    }
+    {
+        // Frog: GM-Noten und Verwandte auf Kick, Snare, Hi-Hat
+        auto p = makeProcessor();
+        p->importMidi (makeMidi ({ { 35, 0.0, 0.1, 10 }, { 40, 1.0, 0.1, 10 }, { 46, 1.5, 0.1, 10 }, { 38, 3.0, 0.1, 10 } }), 2, 0.0, 0.25);
+        const auto& d = p->getSequence (2).drums;
+        check (d.size() == 4 && d[0].pitch == 36 && d[1].pitch == 38 && d[2].pitch == 42 && d[3].pitch == 38,
+               "Frog: Kick 35 -> 36, Snare 40 -> 38, Hi-Hat offen 46 -> 42");
+    }
+
+    // Editor: Ziehen über den Bee-Reiter schaltet nach kurzer Zeit um, Loslassen importiert in Bee
+    {
+        auto p = makeProcessor();
+        p->uiState.setProperty ("animal", 0, nullptr);
+        p->uiState.setProperty ("recordMode", true, nullptr);
+        std::unique_ptr<AudioProcessorEditor> editor (p->createEditorAndMakeActive());
+        auto* ed = dynamic_cast<HummingbirdEditor*> (editor.get());
+        auto* tabs = ed != nullptr ? findTabs (*ed) : nullptr;
+        if (ed != nullptr && tabs != nullptr)
+        {
+            Point<float> beeTab;
+            for (float x = 0.0f; x < (float) tabs->getWidth(); x += 2.0f)
+                if (tabs->tabAt ({ x, tabs->getHeight() * 0.5f }) == 1) { beeTab = { x + 8.0f, tabs->getHeight() * 0.5f }; break; }
+            const auto overTab = ed->getLocalPoint (tabs, beeTab).roundToInt();
+            const auto file = writeMidi (chordsMidi, "critter-import-test.mid");
+            const StringArray files { file.getFullPathName() };
+            check (ed->isInterestedInFileDrag (files) && ! ed->isInterestedInFileDrag ({ "a.wav" }), "nimmt .mid an, keine anderen Dateien");
+            ed->fileDragEnter (files, overTab.x, overTab.y);
+            pump (100);
+            const bool notYet = ed->getAnimal() == 0;
+            for (int i = 0; i < 10; ++i) { ed->fileDragMove (files, overTab.x, overTab.y); pump (50); }
+            check (notYet && ed->getAnimal() == 1 && ed->isRecordMode(), "Verweilen über dem Bee-Reiter (> 0,4 s) schaltet beim Ziehen auf Bee");
+            const auto middle = Point<int> (ed->getWidth() / 2, ed->getHeight() / 2);
+            ed->fileDragMove (files, middle.x, middle.y);
+            ed->filesDropped (files, middle.x, middle.y);
+            check (p->getSequence().chords.size() == 3 && ed->getAnimal() == 1, "Loslassen auf der Bee-Fläche importiert die Akkorde");
+            file.deleteFile();
+        }
+        else
+            check (false, "Editor und Reiter gefunden");
+        p->editorBeingDeleted (editor.get());
+        editor = nullptr;
+    }
+}
+
 /** Hell / Dunkel: die Wahl (System, Hell, Dunkel) färbt sofort um, steht im Zustand und gilt beim nächsten Öffnen. */
 void testThemeSwitch()
 {
@@ -1353,6 +1581,7 @@ void testBeeAuto()
 {
     std::printf ("\nBee: Akkorde automatisch, Tonart finden\n");
     auto p = makeProcessor();
+    p->setLiveAnimal (1);   // Bee: eigene Spur (Aufrufe ohne Tier gelten dem gezeigten Tier)
     setParam (*p, "root", 0.0f);
     setParam (*p, "scale", (float) hb::scales::major);
     p->setChordsFour (false);
@@ -1426,7 +1655,7 @@ void testBeeAuto()
     auto copy = makeProcessor();
     copy->setStateInformation (state.getData(), (int) state.getSize());
     pump (50);
-    check (copy->getSequence().chords[0].pitches() == std::vector<int> { 59, 62 }, "Zustand: verschobene Akkordtöne gespeichert");
+    check (! copy->getSequence (1).chords.empty() && copy->getSequence (1).chords[0].pitches() == std::vector<int> { 59, 62 }, "Zustand: verschobene Akkordtöne gespeichert");
 }
 
 /** Play im Edit Mode spielt nur die Spur des gezeigten Tiers (Ton und MIDI). */
@@ -1439,7 +1668,7 @@ void testPreviewPerAnimal()
     seq.bpm = 120.0;
     seq.notes = { { 69, 0.0, 1.0, 100 }, { 67, 1.0, 1.0, 100 } };
     seq.drums = { { 36, 0.0, 0.25, 100 }, { 38, 1.0, 0.25, 100 } };
-    p->setSequence (seq, "test", true);   // mit Akkorden zur Melodie
+    setAllTracks (*p, seq);   // je Tier eine Spur, Bee mit Akkorden zur Melodie
 
     const auto playChannels = [&p] (int tracks)
     {
@@ -1596,7 +1825,7 @@ void testOnlyShownAnimalSounds()
     seq.bpm = 120.0;
     seq.notes = { { 69, 0.0, 1.0, 100 }, { 67, 1.0, 1.0, 100 } };
     seq.drums = { { 36, 0.0, 0.25, 100 }, { 38, 1.0, 0.25, 100 } };
-    p->setSequence (seq, "test", true);
+    setAllTracks (*p, seq);
 
     std::mt19937 rng (7);
     const auto m = melody();
@@ -1742,6 +1971,7 @@ void testEditorPages()
 
 int main (int argc, char** argv)
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0);   // bei Absturz sieht man die letzte Zeile
     ScopedJuceInitialiser_GUI gui;
     ds::Theme::get().setMode (ds::ThemeMode::light);   // Tests laufen hell, egal wie Windows steht (dunkel: eigener Test)
     std::printf ("Hummingbird HostTest\n");
@@ -1769,6 +1999,8 @@ int main (int argc, char** argv)
     testBirdSlide();
     testFrogStrikes();
     testThemeSwitch();
+    testMidiImport();
+    testSeparateTracks();
     testBeeAuto();
     testPreviewPerAnimal();
     testLiveEditSeparation();

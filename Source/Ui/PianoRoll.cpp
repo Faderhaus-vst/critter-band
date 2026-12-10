@@ -42,7 +42,7 @@ void PianoRoll::refresh()
     if (drag == Drag::move || drag == Drag::resize || drag == Drag::create || drag == Drag::erase || drag == Drag::chordTone)
         return;
 
-    const auto& seq = processor.getSequence();
+    const auto& seq = processor.getSequence (track());
     const bool sameSize = seq.notes.size() == working.notes.size();
     const bool sameChords = seq.chords.size() == working.chords.size();
     working = seq;
@@ -244,7 +244,7 @@ void PianoRoll::setPlayhead (double beat, bool visible)
 
 void PianoRoll::commit (const String& actionName)
 {
-    processor.setSequence (working, actionName, mode == Mode::chords);   // Bee: Akkorde folgen den Noten
+    processor.setSequence (working, actionName, mode == Mode::chords, track());   // Bee: Akkorde folgen den Noten
     if (onSelectionChanged)
         onSelectionChanged();
 }
@@ -1282,13 +1282,13 @@ bool PianoRoll::keyPressed (const KeyPress& key)
 
     if (mods.isCommandDown() && key.getKeyCode() == 'Z')
     {
-        mods.isShiftDown() ? processor.getUndoManager().redo() : processor.getUndoManager().undo();
+        mods.isShiftDown() ? processor.getUndoManager (track()).redo() : processor.getUndoManager (track()).undo();
         return true;
     }
 
     if (mods.isCommandDown() && key.getKeyCode() == 'Y')
     {
-        processor.getUndoManager().redo();
+        processor.getUndoManager (track()).redo();
         return true;
     }
 

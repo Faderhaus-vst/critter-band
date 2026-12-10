@@ -16,7 +16,10 @@ public:
     explicit DawButton (HummingbirdProcessor&);
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    static juce::File writeTempFile (HummingbirdProcessor&);
+    static juce::File writeTempFile (HummingbirdProcessor&, int animal);
+    /** Zuletzt herausgezogene Datei und ihr Tier (Ablegen auf dasselbe Tier wird ignoriert). */
+    static inline juce::File lastDragFile;
+    static inline int lastDragAnimal = -1;
     static hb::sequence::Channels channels (HummingbirdProcessor&);
 
 private:
@@ -93,6 +96,9 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void resized() override                      { repaint(); }
+    /** Schlag an einer Stelle (Komponenten-Koordinaten), -1 links neben den Spuren (MIDI ablegen). */
+    double beatAtPoint (juce::Point<float> p) const   { return p.x >= labelWidth ? juce::jmax (0.0, beatAt (p.x)) : -1.0; }
+    float xAtBeat (double beat) const                 { return xForBeat (beat); }
 
 private:
     int laneAt (float y) const;
@@ -157,6 +163,12 @@ public:
     void languageChanged();
     void showTempoPopover();
     void showKeyFinder();
+    /** MIDI ablegen: Schlag unter dem Punkt (Koordinaten dieser Ansicht), -1 außerhalb der Spur; Raster der Spur. */
+    double dropBeatAt (juce::Point<int>) const;
+    double getGridBeats() const noexcept         { return gridBeats; }
+    /** Ablage-Vorschau: senkrechte Marke am Schlag (beat < 0 = aus). */
+    void setDropMarker (double beat)             { if (beat != dropMarker) { dropMarker = beat; repaint(); } }
+    void paintOverChildren (juce::Graphics&) override;
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
@@ -183,5 +195,6 @@ private:
     double gridBeats = 0.25, time = 0.0;
     size_t lastNoteCount = 0;
     bool lastPreview = false, lastRec = false, fitPending = true;
+    double dropMarker = -1.0;
 };
 }

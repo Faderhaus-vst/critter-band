@@ -25,10 +25,14 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     juce::String getTooltip() override;
     static int preferredWidth();
+    /** Reiter unter dem Punkt (eigene Koordinaten), -1 = keiner. */
+    int tabAt (juce::Point<float>) const;
+    /** MIDI wird über einen Reiter gezogen: dezente Markierung (gestrichelter Rahmen in der Tierfarbe), -1 = aus. */
+    void setDropHover (int t)                    { if (t != dropHover) { dropHover = t; repaint(); } }
 
 private:
     juce::Rectangle<float> tab (int i) const;
-    int selected = 0, hoverTab = -1;
+    int selected = 0, hoverTab = -1, dropHover = -1;
 };
 
 /** Instrument-Knopf (206 x 38): Stecker-Kachel, Name + Lautstärke, Chevron. */
@@ -57,6 +61,7 @@ public:
 
 //==============================================================================
 class HummingbirdEditor : public juce::AudioProcessorEditor,
+                          public juce::FileDragAndDropTarget,
                           private juce::ChangeListener,
                           private juce::Timer,
                           private pb::i18n::Listener
@@ -75,7 +80,18 @@ public:
     WindowPart windowPartAt (juce::Point<int>) const;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+
+    /** MIDI hereinziehen (Explorer, FL, "In die DAW" aus Critter Band): über einem Tier-Reiter kurz verweilen
+        (dragSwitchSeconds) schaltet das Tier um, Loslassen importiert in das gezeigte Tier (im Edit Mode an der
+        Ablagestelle, sonst am Anfang) und zeigt den Edit Mode. Undo nimmt den Import zurück. */
+    static constexpr double dragSwitchSeconds = 0.4;
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void fileDragEnter (const juce::StringArray&, int x, int y) override;
+    void fileDragMove (const juce::StringArray&, int x, int y) override;
+    void fileDragExit (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray&, int x, int y) override;
 
     /** Tier (0 Hummingbird, 1 Bee, 2 Frog) und Modus (false = Live, true = Aufnehmen); beides gespeichert. */
     void show (int animal, bool record);
@@ -97,6 +113,11 @@ private:
     void updateInstrumentButton();
     /** Hell/Dunkel übernehmen (ds::Theme): Farben setzen, alles neu zeichnen. */
     void applyTheme();
+    void updateFileDrag (juce::Point<int>);
+    void endFileDrag();
+    bool fileDragActive = false;
+    int dragTab = -1;
+    double dragTabSince = 0.0;
     void showInstrumentPopover();
     void showSettingsPopover();
     void showMicPopover();

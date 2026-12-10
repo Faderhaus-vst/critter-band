@@ -194,18 +194,27 @@ public:
 
     //==============================================================================
     // Notenspur (Message-Thread)
-    const hb::NoteSequence& getSequence() const noexcept { return sequence; }
+    /** Jedes Tier hat seine eigene Spur (0 Hummingbird: Melodie, 1 Bee: Melodie + Akkorde, 2 Frog: Drums) mit eigenem
+        Undo. animal -1 = das gezeigte Tier (setLiveAnimal). Verbindung nur per Ziehen (MIDI-Import kopiert). */
+    const hb::NoteSequence& getSequence (int animal = -1) const noexcept { return sequences[(size_t) track (animal)]; }
     /** Neue Spur mit Undo. Gibt es Akkorde zur Melodie (oder followMelody, Bee), folgt die Akkordspur den Noten
         (hb::sequence::syncChords): gesetzte Noten bekommen sofort ihren Akkord, gelöschte verlieren ihn. */
-    void setSequence (const hb::NoteSequence&, const juce::String& actionName, bool followMelody = false);
+    void setSequence (const hb::NoteSequence&, const juce::String& actionName, bool followMelody = false, int animal = -1);
 
     /** Tonart auf das ganze Projekt übernehmen (Tonart finden): Grundton/Tonleiter setzen, Noten einrasten,
         Akkorde neu, deren Melodie sich ändert oder die nicht mehr passen (von Hand verschobene bleiben). */
     void applyKey (int root, int scale);
-    juce::UndoManager& getUndoManager() noexcept         { return undoManager; }
+
+    /** MIDI in die Spur eines Tiers einfügen (0 Melodie, 1 Akkorde, 2 Drums) ab Schlag atBeat, auf das Raster grid
+        gerundet; ersetzt dort die Spur des Tiers. Ein Undo-Schritt. False, wenn nichts übernommen wurde. */
+    bool importMidi (const juce::File&, int animal, double atBeat, double grid);
+    bool importMidi (const juce::MidiFile&, int animal, double atBeat, double grid);
+    juce::UndoManager& getUndoManager (int animal = -1) noexcept { return undoManagers[(size_t) track (animal)]; }
+    /** Spur eines Tiers: animal 0..2, -1 = gezeigtes Tier. */
+    int track (int animal) const noexcept                { return juce::jlimit (0, 2, animal < 0 ? liveAnimal.load() : animal); }
 
     /** Ohne Undo (vom Undo selbst und beim Laden benutzt). */
-    void applySequence (const hb::NoteSequence&);
+    void applySequence (const hb::NoteSequence&, int animal = -1);
 
     /** Akkordspur aus der Melodie (HANDOFF §7.4): ein Akkord pro gesungener Note, Töne unter der Melodie,
         3 oder 4 Töne inklusive Melodie (Parameter "chordType"). Mit Undo. */
@@ -370,8 +379,8 @@ private:
     std::vector<CurvePoint> curve;
 
     // --- Notenspur ---
-    hb::NoteSequence sequence;
-    juce::UndoManager undoManager;
+    std::array<hb::NoteSequence, 3> sequences;    // je Tier eine eigene Spur
+    std::array<juce::UndoManager, 3> undoManagers;
     mutable juce::CriticalSection sequenceLock;   // für getStateInformation von fremden Threads
 
     // --- Vorhören ---

@@ -27,6 +27,12 @@ hand, play back, drag to the DAW). Only the animal you have open sounds.
 - **Edit Mode:** piano roll (Hummingbird, Bee) and drum lanes (Frog) with undo, eraser, grid, quantize, tempo with tap,
   count-in and metronome. *Drag to DAW* exports a MIDI file.
 - **English and German** (switch in the settings).
+- **Own track per animal:** Hummingbird, Bee and Frog each have their own notes, recording and undo. To reuse a
+  melody in another animal, drag it over as MIDI (it is copied, not linked).
+- **Drag MIDI in:** drop a `.mid` file (from Explorer, FL Studio or *Drag to DAW*) onto an animal. Bee turns simultaneous
+  notes into chords (top note = melody) and harmonizes a plain melody, Hummingbird takes the top voice, Frog maps the
+  notes to kick, snare and hi-hat. Notes snap to the grid, the import starts where you drop it and is one undo step.
+  While dragging, hold over an animal tab for a moment to switch to it.
 - **Light and dark:** *Appearance* in the settings (System, Light, Dark); System follows the Windows app mode.
 
 ## MIDI port "Critter Band"

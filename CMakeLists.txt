@@ -29,7 +29,8 @@ set(HB_CORE_SOURCES
     Source/Dsp/OfflineTranscriber.cpp
     Source/Dsp/ChordEngine.cpp
     Source/Dsp/BeatboxDetector.cpp
-    Source/Model/NoteSequence.cpp)
+    Source/Model/NoteSequence.cpp
+    Source/Model/MidiImport.cpp)
 
 # --- Testprogramm für die Tonhöhenerkennung (läuft im Release-CI) ---
 juce_add_console_app(PitchTest PRODUCT_NAME "PitchTest")
