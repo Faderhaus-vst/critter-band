@@ -132,6 +132,15 @@ void MidiSender::openTarget (const juce::String& t)
     {
         // Name änderbar für Tests (HB_MIDI_PORT_NAME), sonst "Hummingbird"
         const auto name = juce::SystemStats::getEnvironmentVariable ("HB_MIDI_PORT_NAME", juce::String (portName));
+       #if JUCE_LINUX || JUCE_MAC
+        // ALSA bzw. CoreMIDI legen eigene Ports direkt an
+        backend->device = juce::MidiOutput::createNewDevice (name);
+        if (backend->device != nullptr)
+            setStatus (State::open, name, {});
+        else
+            setStatus (State::failed, name, "the MIDI port could not be created (is the ALSA sequencer available?)");
+        return;
+       #endif
         std::string error;
         if (backend->port.open (name.toWideCharPointer(), error))
             setStatus (State::open, name, {});

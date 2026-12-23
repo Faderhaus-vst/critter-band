@@ -57,8 +57,12 @@ public:
         : DocumentWindow ("Critter Band", Colour (0xfff3f6fa), DocumentWindow::allButtons),
           closeCallback (std::move (onClose))
     {
+       #if JUCE_LINUX
+        setUsingNativeTitleBar (true);   // Verschieben, Knöpfe und Rahmen macht die Desktop-Umgebung
+       #else
         setUsingNativeTitleBar (false);
         setTitleBarHeight (0);
+       #endif
         // App-Icon "Trio" für Titelleiste und Taskleiste (sonst zeigt Windows das JUCE-Logo)
         setIcon (ImageCache::getFromMemory (HbFonts::critterbandicon256_png, HbFonts::critterbandicon256_pngSize));
         setContentOwned (editor, true);

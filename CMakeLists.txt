@@ -115,8 +115,10 @@ endif()
 # WinRT-Teil: C++20, eigene Header, ohne JUCE
 set_source_files_properties(Source/App/VirtualMidiPort.cpp PROPERTIES
     COMPILE_DEFINITIONS "HB_WITH_MIDI2=${hb_with_midi2}"
-    COMPILE_OPTIONS "/std:c++20;/permissive-;/bigobj"
     INCLUDE_DIRECTORIES "${CMAKE_BINARY_DIR}/cppwinrt")
+if(MSVC)
+    set_source_files_properties(Source/App/VirtualMidiPort.cpp PROPERTIES COMPILE_OPTIONS "/std:c++20;/permissive-;/bigobj")
+endif()
 
 # Mehrsprachigkeit (Kopie aus dem PB Kit): Englisch Standard, Deutsch wählt der Nutzer in den Einstellungen;
 # gemeinsame Einstellung aller Faderhaus-Produkte in %APPDATA%\Faderhaus\settings.json ("pluginLanguage").

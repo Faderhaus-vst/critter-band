@@ -26,10 +26,14 @@
 #include <map>
 #include <set>
 
-#ifndef NOMINMAX
- #define NOMINMAX
+#ifdef _WIN32
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#else
+namespace juce::detail { bool dispatchNextMessageOnSystemQueue (bool); }   // Ereignisschleife von JUCE unter Linux
 #endif
-#include <windows.h>
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -138,12 +142,16 @@ void pump (int ms)
     const auto end = Time::getMillisecondCounter() + (uint32) ms;
     while (Time::getMillisecondCounter() < end)
     {
+       #ifdef _WIN32
         MSG msg;
         while (PeekMessageW (&msg, nullptr, 0, 0, PM_REMOVE))
         {
             TranslateMessage (&msg);
             DispatchMessageW (&msg);
         }
+       #else
+        while (juce::detail::dispatchNextMessageOnSystemQueue (true)) {}
+       #endif
         Thread::sleep (2);
     }
 }

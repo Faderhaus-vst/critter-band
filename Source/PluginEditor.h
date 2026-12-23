@@ -72,7 +72,11 @@ public:
 
     static constexpr int designWidth = 1060, designHeight = 720, headerHeight = 64;
     /** Eigene Titelleiste (wie der Faderhaus-Launcher): App-Icon, Name, Fensterknöpfe; nahtlos in der App-Farbe. */
+   #if JUCE_LINUX
+    static constexpr int titleHeight = 0, windowButtonWidth = 0;   // Titelleiste kommt von der Desktop-Umgebung
+   #else
     static constexpr int titleHeight = 32, windowButtonWidth = 46;
+   #endif
     static constexpr int minWidth = designWidth, minHeight = designHeight + titleHeight;   // heutige Größe = Minimum
 
     /** Für das Fenster (Windows): Ziehfläche und Fensterknöpfe (Andocken, Snap-Layouts am Maximieren). */

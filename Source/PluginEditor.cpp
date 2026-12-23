@@ -1230,7 +1230,7 @@ HummingbirdEditor::WindowPart HummingbirdEditor::windowPartAt (Point<int> p) con
     const auto buttons = windowButtonArea();
     if (buttons.contains (p))
     {
-        const int i = jlimit (0, 2, (p.x - buttons.getX()) / windowButtonWidth);
+        const int i = jlimit (0, 2, (p.x - buttons.getX()) / jmax (1, windowButtonWidth));
         return i == 0 ? WindowPart::minimise : i == 1 ? WindowPart::maximise : WindowPart::close;
     }
     return p.y >= 0 && p.y < titleHeight ? WindowPart::caption : WindowPart::none;
@@ -1256,6 +1256,9 @@ void HummingbirdEditor::pollWindowButtons()
 
 void HummingbirdEditor::paintTitleBar (Graphics& g)
 {
+    if (titleHeight == 0)
+        return;
+
     // App-Icon und Name links, Fensterknöpfe rechts (46 x 32 wie Windows 11), alles in der App-Farbe
     const auto icon = ImageCache::getFromMemory (HbFonts::critterbandicon256_png, HbFonts::critterbandicon256_pngSize);
     g.drawImage (icon, Rectangle<float> (12.0f, 8.0f, 16.0f, 16.0f), RectanglePlacement::centred);
