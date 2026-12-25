@@ -94,7 +94,7 @@ struct LiveSettings
     int octave = 0;                // Transponieren in Oktaven
     int root = 0, scale = 0;       // Tonart zum Einrasten (scale 0 = chromatisch = aus)
     float retuneMs = 0.0f;         // nur mit Tonart: 0 = harte Noten ohne Pitch-Bend, mehr = Stimme gleitet per
-                                   // Pitch-Bend in dieser Zeit auf den Ton der Tonart (wie Auto-Tune, Vibrato bleibt teils)
+                                   // Pitch-Bend in dieser Zeit auf den Ton der Tonart (Vibrato bleibt teils)
     int channel = 1;
 };
 

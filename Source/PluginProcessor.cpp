@@ -188,7 +188,7 @@ AudioProcessorValueTreeState::ParameterLayout HummingbirdProcessor::createParame
     layout.add (std::make_unique<Translated<AudioParameterInt>> (ParameterID { "chordChannel", 1 }, "param.chordChannel", 1, 16, 2));
     layout.add (std::make_unique<Translated<AudioParameterInt>> (ParameterID { "drumChannel", 1 }, "param.drumChannel", 1, 16, 10));
 
-    // Tonart als Schalter (an = einrasten wie Auto-Tune) und Retune Speed (nur mit Tonart). Standard aus; alte Zustände
+    // Tonart als Schalter (an = einrasten) und Retune Speed (nur mit Tonart). Standard aus; alte Zustände
     // ohne den Schalter bekommen ihn in setStateInformation passend zur gespeicherten Tonart (gewählt = eingerastet).
     layout.add (std::make_unique<Translated<AudioParameterBool>> (ParameterID { "keyOn", 1 }, "param.keyOn", false));
     layout.add (std::make_unique<Translated<AudioParameterFloat>> (ParameterID { "retune", 1 }, "param.retune",
